@@ -3,47 +3,350 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MiniServe — Multi-Client HTTP Server in C</title>
+  <title>MiniServe v2.0 — Event-Driven HTTP/1.1 &amp; RUDP Server in C11</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main class="container">
-    <header>
-      <span class="badge">KL University Hyderabad • CNNP 25CS2208E • Group G-1 (Sec A7)</span>
-      <h1>MiniServe</h1>
-      <p class="subtitle">Multi-Client HTTP/1.1 Server in C with <code>epoll</code> Async I/O, DNS Resolution, Keep-Alive Management &amp; RUDP Packet-Loss Recovery</p>
-    </header>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">MS</span>
+        <div>
+          <span class="brand-name">MiniServe v2.0</span>
+          <span class="brand-sub">KLH • CNNP 25CS2208E • Sec A7 • Group G-1</span>
+        </div>
+      </div>
+      <nav class="nav" aria-label="Primary">
+        <a href="#work">Work Done</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#lab">Live Lab</a>
+        <a href="/status">Telemetry UI</a>
+      </nav>
+      <div class="live-pill" id="liveBadge" data-state="checking">
+        <span class="dot"></span>
+        <span id="liveText">Checking server...</span>
+      </div>
+    </div>
+  </header>
 
-    <section class="grid">
-      <div class="card">
-        <h3>Asynchronous I/O</h3>
-        <p>Non-blocking Linux <code>epoll</code> loop multiplexing concurrent TCP HTTP clients and UDP RUDP telemetry sockets.</p>
+  <main class="wrap">
+    <!-- Hero Split -->
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">C11 Systems &amp; Network Programming Artifact</p>
+        <h1>Adaptive Event-Driven HTTP/1.1 &amp; Hybrid RUDP Server</h1>
+        <p class="lead">
+          Built from scratch in POSIX C11 for Linux/WSL2 — uniting runtime-selectable
+          <code>epoll</code>/<code>poll</code> multiplexing, strict <code>RFC 9112</code> &amp;
+          <code>CWE-22/444</code> hardening, a non-blocking <code>eventfd</code> DNS worker pool with
+          <code>RFC 8767</code> Serve-Stale, and a <code>0-RTT</code> XOR-FEC Reliable UDP transport.
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#lab">Run Live Experiments</a>
+          <a class="btn" href="/status">Full /status Dashboard</a>
+          <a class="btn ghost" href="/metrics">Prometheus /metrics</a>
+        </div>
       </div>
-      <div class="card">
-        <h3>HTTP/1.1 &amp; Security</h3>
-        <p>Persistent Keep-Alive connections, idle timeout reaping, MIME typing, and <code>realpath()</code> CWE-22 traversal defense.</p>
+
+      <aside class="kpi-panel" aria-label="Verified Summary Metrics">
+        <div class="kpi-head">
+          <span>Verified Baseline</span>
+          <span class="mono-tag">WSL2 • GCC 15.2</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span class="kpi-num green">17 / 17</span>
+            <span class="kpi-label">Release &amp; ASan/UBSan test groups PASS</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-num teal">0 Bytes</span>
+            <span class="kpi-label">Valgrind leaks (289 allocs = 289 frees)</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-num blue">2,711 req/s</span>
+            <span class="kpi-label"><code>epoll</code> at 300 idle FDs (<code>-12.2%</code> poll)</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-num amber">416.8 ms</span>
+            <span class="kpi-label">XOR-FEC 80-pkt @ 40% loss (5.6× SR-ARQ)</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Engineering Work Completed -->
+    <section id="work" class="section">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow">Architecture &amp; Gaps Addressed</p>
+          <h2>Core Engineering Work Implemented</h2>
+        </div>
+        <span class="sec-meta">5 C11 modules • ~3,300 LOC • <code>-Wall -Wextra -Werror</code></span>
       </div>
-      <div class="card">
-        <h3>DNS + TTL Cache</h3>
-        <p>Protocol-independent <code>getaddrinfo()</code> resolution (IPv4/IPv6) with an in-memory TTL cache via <code>/api/dns</code>.</p>
-      </div>
-      <div class="card">
-        <h3>RUDP Loss Recovery</h3>
-        <p>Sequence-numbered UDP packets, FNV-1a checksums, RFC 6298 SRTT/RTO timers, and automated retransmission recovery.</p>
+
+      <div class="modules-grid">
+        <article class="mod-card accent-blue">
+          <div class="mod-top">
+            <span class="mod-idx">01</span>
+            <span class="file-pill">src/server_epoll.c</span>
+          </div>
+          <h3>Dual-Backend Event Loop &amp; RAM Cache</h3>
+          <p>
+            Runtime <code>-m epoll</code> (<code>O(1)</code>) vs. <code>-m poll</code> (<code>O(N)</code>),
+            <code>-w SO_REUSEPORT</code> fork workers with lock-free <code>MAP_SHARED</code> atomics,
+            <code>writev()</code> vectored I/O, and a 16-slot LRU/mtime RAM cache supporting <code>ETag</code>/<code>304</code>.
+          </p>
+        </article>
+
+        <article class="mod-card accent-red">
+          <div class="mod-top">
+            <span class="mod-idx">02</span>
+            <span class="file-pill">src/http.c</span>
+          </div>
+          <h3>RFC 9112 Security &amp; Adaptive Reaper</h3>
+          <p>
+            Line-by-line parser rejecting <code>CWE-444</code> CL/TE smuggling, <code>realpath()</code> +
+            <code>open(O_NOFOLLOW)</code> for <code>CWE-22</code> traversal safety, <code>CWE-117</code> log escaping,
+            load-scaled Keep-Alive timeouts, Slowloris <code>408</code> deadlines, and <code>--max-conns</code> <code>503</code> drain.
+          </p>
+        </article>
+
+        <article class="mod-card accent-teal">
+          <div class="mod-top">
+            <span class="mod-idx">03</span>
+            <span class="file-pill">src/dns.c</span>
+          </div>
+          <h3>Non-Blocking Async DNS &amp; Serve-Stale</h3>
+          <p>
+            2-thread <code>getaddrinfo()</code> pool waking the event loop via <code>eventfd()</code> with monotonic
+            <code>conn_id</code> FD-reuse protection, <code>5 s</code> negative caching, and <code>300 s</code>
+            <code>RFC 8767</code> Serve-Stale grace records.
+          </p>
+        </article>
+
+        <article class="mod-card accent-amber">
+          <div class="mod-top">
+            <span class="mod-idx">04</span>
+            <span class="file-pill">src/rudp.c</span>
+          </div>
+          <h3>Hybrid RUDP: Stop-Wait | SR-ARQ | XOR-FEC</h3>
+          <p>
+            Single-block <code>K=4</code> XOR parity recovering single drops in <code>0 RTT</code> (cleanly falling back
+            to SR-ARQ on multi-loss), protected by FNV-1a checksums, <code>RFC 1982</code> wraparound, and
+            <code>RFC 6298 + 9002</code> RTT anti-ambiguity gating.
+          </p>
+        </article>
+
+        <article class="mod-card accent-slate mod-wide">
+          <div class="mod-top">
+            <span class="mod-idx">05</span>
+            <span class="file-pill">tests/test_suite.py • Makefile</span>
+          </div>
+          <h3>Automated Audit, Sanitizer Verification &amp; Live Observability</h3>
+          <p>
+            Verified across 17 functional, security, pipelining, fuzzing (200 HTTP + 80 UDP payloads), and 150-conn FD churn groups under both
+            <code>make release</code> and <code>make asan</code> (ASan + UBSan), plus 11 Valgrind Memcheck groups, server-side
+            <code>P50</code>–<code>P99</code> latency histograms (<code>/api/status</code>), and Prometheus <code>/metrics</code>.
+          </p>
+        </article>
       </div>
     </section>
 
-    <section class="actions">
-      <a class="btn primary" href="/status">Open Live /status Dashboard</a>
-      <a class="btn" href="/api/status">Inspect /api/status JSON</a>
-      <a class="btn" href="/api/dns?host=localhost">Test /api/dns?host=localhost</a>
-      <a class="btn" href="/sample.txt">Static Text Asset</a>
+    <!-- Verified Benchmark Visualization -->
+    <section id="benchmarks" class="section">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow">Reproducible Loopback Measurements</p>
+          <h2>Experimental Results</h2>
+        </div>
+        <span class="sec-meta">From <code>benchmarks/miniserve_bench_results.json</code></span>
+      </div>
+
+      <div class="bench-grid">
+        <!-- HTTP Throughput Bars -->
+        <div class="panel">
+          <div class="panel-title-row">
+            <h3>HTTP/1.1 Throughput (req/s)</h3>
+            <span class="legend-inline">
+              <span class="lg-dot blue"></span>Cached / Epoll
+              <span class="lg-dot amber"></span>Poll
+              <span class="lg-dot mute"></span>9P No-Cache
+            </span>
+          </div>
+          <div class="bar-list">
+            <div class="bar-row">
+              <span class="bar-lbl">epoll (300 idle, 20c)</span>
+              <div class="bar-track"><div class="bar-fill blue" style="width:96.8%"></div></div>
+              <span class="bar-val">2,711.3</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">RAM Cache (132B, 20c)</span>
+              <div class="bar-track"><div class="bar-fill blue" style="width:95.9%"></div></div>
+              <span class="bar-val">2,686.2</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">poll (300 idle, 20c)</span>
+              <div class="bar-track"><div class="bar-fill amber" style="width:85.0%"></div></div>
+              <span class="bar-val">2,379.4</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">RAM Cache (65KB, 20c)</span>
+              <div class="bar-track"><div class="bar-fill blue" style="width:83.5%"></div></div>
+              <span class="bar-val">2,337.3</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">Conc 200c (132B)</span>
+              <div class="bar-track"><div class="bar-fill blue" style="width:79.0%"></div></div>
+              <span class="bar-val">2,213.1</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">Conc 100c (132B)</span>
+              <div class="bar-track"><div class="bar-fill blue" style="width:76.7%"></div></div>
+              <span class="bar-val">2,147.6</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-lbl">9P No-Cache (132B)</span>
+              <div class="bar-track"><div class="bar-fill mute" style="width:4.8%"></div></div>
+              <span class="bar-val">134.8</span>
+            </div>
+          </div>
+          <p class="panel-note">
+            Cache A/B reflects eliminating cross-OS WSL2 9P VFS syscalls; at 300 idle FDs,
+            <code>epoll</code> keeps <code>p99</code> at <code>21.59 ms</code> vs. <code>24.78 ms</code> for <code>poll</code>.
+          </p>
+        </div>
+
+        <!-- RUDP Completion Time Chart (Pure SVG) -->
+        <div class="panel">
+          <div class="panel-title-row">
+            <h3>RUDP 80-Pkt Completion Time vs. Loss</h3>
+            <span class="legend-inline">
+              <span class="lg-dot red"></span>Stop-Wait
+              <span class="lg-dot blue"></span>SR-ARQ
+              <span class="lg-dot green"></span>XOR-FEC
+            </span>
+          </div>
+          <svg class="rudp-svg" viewBox="0 0 460 220" role="img" aria-label="RUDP 80-packet completion time vs packet loss rate">
+            <!-- Grid lines (Y max = 2500ms -> y=20..185) -->
+            <line x1="48" y1="20" x2="440" y2="20" class="grid-l"/>
+            <line x1="48" y1="53" x2="440" y2="53" class="grid-l"/>
+            <line x1="48" y1="86" x2="440" y2="86" class="grid-l"/>
+            <line x1="48" y1="119" x2="440" y2="119" class="grid-l"/>
+            <line x1="48" y1="152" x2="440" y2="152" class="grid-l"/>
+            <line x1="48" y1="185" x2="440" y2="185" class="axis-l"/>
+            <!-- Y labels -->
+            <text x="42" y="24" class="ax-txt" text-anchor="end">2500</text>
+            <text x="42" y="57" class="ax-txt" text-anchor="end">2000</text>
+            <text x="42" y="90" class="ax-txt" text-anchor="end">1500</text>
+            <text x="42" y="123" class="ax-txt" text-anchor="end">1000</text>
+            <text x="42" y="156" class="ax-txt" text-anchor="end">500</text>
+            <text x="42" y="189" class="ax-txt" text-anchor="end">0 ms</text>
+            <!-- X labels: x = 62, 136, 210, 284, 358, 432 -->
+            <text x="62" y="204" class="ax-txt" text-anchor="middle">0%</text>
+            <text x="136" y="204" class="ax-txt" text-anchor="middle">5%</text>
+            <text x="210" y="204" class="ax-txt" text-anchor="middle">10%</text>
+            <text x="284" y="204" class="ax-txt" text-anchor="middle">20%</text>
+            <text x="358" y="204" class="ax-txt" text-anchor="middle">30%</text>
+            <text x="432" y="204" class="ax-txt" text-anchor="middle">40%</text>
+            <!-- Stop-Wait: [8.13, 68.56, 124.38, 372.95, 1002.70, 975.16] -->
+            <polyline fill="none" stroke="#dc2626" stroke-width="2.4"
+              points="62,184.5 136,180.5 210,176.8 284,160.4 358,118.8 432,120.6"/>
+            <!-- SR-ARQ: [0.85, 52.30, 75.14, 276.07, 298.14, 2345.38] -->
+            <polyline fill="none" stroke="#2563eb" stroke-width="2.4"
+              points="62,184.9 136,181.5 210,180.0 284,166.8 358,165.3 432,30.2"/>
+            <!-- Hybrid XOR-FEC: [0.69, 8.15, 29.77, 66.70, 181.91, 416.76] -->
+            <polyline fill="none" stroke="#16a34a" stroke-width="2.6"
+              points="62,185.0 136,184.5 210,183.0 284,180.6 358,173.0 432,157.5"/>
+            <!-- Highlight 40% points -->
+            <circle cx="432" cy="30.2" r="4" fill="#2563eb"/>
+            <text x="424" y="27" class="pt-lbl blue-t" text-anchor="end">2,345 ms</text>
+            <circle cx="432" cy="120.6" r="4" fill="#dc2626"/>
+            <text x="424" y="114" class="pt-lbl red-t" text-anchor="end">975 ms</text>
+            <circle cx="432" cy="157.5" r="4.5" fill="#16a34a"/>
+            <text x="424" y="151" class="pt-lbl green-t" text-anchor="end">416.8 ms</text>
+          </svg>
+          <p class="panel-note">
+            3-trial loopback mean across <code>0%–40%</code> loss (100.00% delivery). XOR-FEC recovers
+            <code>7.3 / 9.3 / 9.7 / 7.0</code> packets in <code>0 RTT</code> across <code>10%–40%</code> loss.
+          </p>
+        </div>
+      </div>
     </section>
 
-    <footer>
-      <strong>Team:</strong> Satvik Pachipulusu (2510030227) • Konda Venkata Srinath (2510030106) • Padmavati Kovvali (2510030085) |
-      <strong>Supervisor:</strong> Prof. (Dr.) P. Lalitha Surya Kumari
+    <!-- Live Interactive Workbench -->
+    <section id="lab" class="section">
+      <div class="sec-head">
+        <div>
+          <p class="eyebrow">Interactive C11 Endpoints</p>
+          <h2>Live MiniServe Workbench</h2>
+        </div>
+        <span class="sec-meta" id="labHint">Connect to running MiniServe instance on port 8080</span>
+      </div>
+
+      <div class="lab-grid">
+        <!-- Async DNS Box -->
+        <div class="panel">
+          <h3>Async DNS + RFC 8767 Serve-Stale</h3>
+          <p class="small-desc">Queries <code>GET /api/dns</code> off the main event loop via the 2-thread <code>eventfd()</code> pool.</p>
+          <div class="form-row">
+            <input id="dnsHost" type="text" value="localhost" placeholder="Hostname (e.g. localhost)">
+            <button class="btn primary" type="button" id="dnsBtn">Resolve</button>
+          </div>
+          <label class="check-row">
+            <input id="dnsOutage" type="checkbox">
+            <span>Simulate upstream outage (<code>?simulate_outage=1</code>)</span>
+          </label>
+          <pre class="code-out" id="dnsOut">Click Resolve to inspect /api/dns JSON...</pre>
+        </div>
+
+        <!-- Hybrid RUDP Box -->
+        <div class="panel">
+          <h3>RUDP Loss-Recovery Experiment</h3>
+          <p class="small-desc">Triggers a live burst on <code>GET /api/rudp/test</code> and compares recovery latency.</p>
+          <div class="form-row wrap-row">
+            <select id="rudpMode" aria-label="RUDP mode">
+              <option value="hybrid-fec">hybrid-fec (K=4 XOR-FEC)</option>
+              <option value="sr-arq">sr-arq (W=8)</option>
+              <option value="stopwait">stopwait (Baseline)</option>
+            </select>
+            <input id="rudpCount" type="number" value="60" min="4" max="500" aria-label="Packets">
+            <input id="rudpLoss" type="number" value="20" min="0" max="70" aria-label="Loss percent">
+            <button class="btn primary" type="button" id="rudpBtn">Run Burst</button>
+          </div>
+          <pre class="code-out" id="rudpOut">Click Run Burst to inspect /api/status RUDP telemetry...</pre>
+        </div>
+      </div>
+
+      <!-- Compact Live Telemetry Ribbon -->
+      <div class="telemetry-bar" id="telemetryBar">
+        <div><span class="t-lbl">Active Conns</span><span class="t-val" id="tActive">—</span></div>
+        <div><span class="t-lbl">Total HTTP Reqs</span><span class="t-val" id="tReqs">—</span></div>
+        <div><span class="t-lbl">Cache Hits</span><span class="t-val" id="tCache">—</span></div>
+        <div><span class="t-lbl">CWE-22 / 444 / 408</span><span class="t-val" id="tSec">—</span></div>
+        <div><span class="t-lbl">DNS Hit / Stale</span><span class="t-val" id="tDns">—</span></div>
+        <div><span class="t-lbl">RUDP FEC / Recovery</span><span class="t-val green" id="tRudp">—</span></div>
+      </div>
+
+      <div class="endpoints-strip">
+        <span>Endpoints:</span>
+        <a href="/status"><code>GET /status</code></a>
+        <a href="/api/status"><code>GET /api/status</code></a>
+        <a href="/metrics"><code>GET /metrics</code></a>
+        <a href="/api/dns?host=localhost"><code>GET /api/dns?host=localhost</code></a>
+        <a href="/sample.txt"><code>GET /sample.txt</code></a>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div>
+        <strong>Team G-1:</strong> Satvik Pachipulusu (2510030227) • Konda Venkata Srinath (2510030106) • Padmavati Kovvali (2510030085)
+      </div>
+      <div>
+        <strong>Supervisor:</strong> Prof. (Dr.) P. Lalitha Surya Kumari • KL University Hyderabad (CNNP 25CS2208E)
+      </div>
     </footer>
   </main>
+
+  <script src="/app.js"></script>
 </body>
 </html>
