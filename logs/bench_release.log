@@ -1,0 +1,65 @@
+gcc -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude -MMD -MP -O2 -c -o src/server_epoll.o src/server_epoll.c
+gcc -std=c11 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 -Iinclude -MMD -MP -O2 -o bin/miniserve src/main.o src/server_epoll.o src/http.o src/dns.o src/rudp.o -pthread -lm
+python3 tests/test_suite.py --bench
+=== MiniServe v2.0 Automated Test Suite ===
+  [PASS] Build            | Binary exists and --help documents all flags (10.0 ms)
+  [PASS] Build            | Rejects invalid -m backend cleanly (8.8 ms)
+  [PASS] EPOLL            | HTTP GET/HEAD/404/405 & 64KB static response (34.8 ms)
+  [PASS] EPOLL            | Partial TCP reads, HTTP pipelining & empty disconnect (47.0 ms)
+  [PASS] EPOLL            | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (4.0 ms)
+  [PASS] EPOLL            | Connection management: Slowloris 408 & Keep-Alive reaper (5201.5 ms)
+  [PASS] DNS              | Async DNS (eventfd), invalid host, 1s TTL expiry, stale & concurrent (1171.4 ms)
+  [PASS] XOR-FEC          | Corrupt/bad-magic drop, OOO 0-RTT FEC, 2-loss/no-parity/tail guards (756.5 ms)
+  [PASS] RUDP             | Stop-Wait, SR-ARQ & Hybrid XOR-FEC sweeps (up to 40% loss) (4216.9 ms)
+  [PASS] Dashboard        | /status UI, invalid query 400 & JSON schema validation (353.8 ms)
+  [PASS] POLL             | HTTP GET/HEAD/404/405 & 64KB static response (31.1 ms)
+  [PASS] POLL             | Partial TCP reads, HTTP pipelining & empty disconnect (45.9 ms)
+  [PASS] POLL             | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (3.3 ms)
+  [PASS] POLL             | Connection management: Slowloris 408 & Keep-Alive reaper (5201.3 ms)
+  [PASS] Concurrency      | SO_REUSEPORT 2-worker shared mmap metrics & graceful SIGTERM (95.5 ms)
+
+ALL 15 TEST GROUPS/CASES PASSED!
+
+=== Reproducible Benchmark Suite (Multi-Trial Averaged + Warm-Up) ===
+Environment: {"os": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.43", "machine": "x86_64", "python": "3.14.4", "cwd": "/mnt/e/Projects/MiniServe", "timestamp": "2026-12-04T04:04:44"}
+  [epoll-idle0               ] rps=  2911.8 | MB/s=  0.36 | avg=6.38ms | p50=5.41ms | p95=13.97ms | p99=19.90ms | rss=2432KB | errs=0
+  [poll-idle0                ] rps=  2827.7 | MB/s=  0.35 | avg=6.59ms | p50=5.52ms | p95=15.16ms | p99=20.51ms | rss=2432KB | errs=0
+  [epoll-idle100             ] rps=  2799.0 | MB/s=  0.35 | avg=6.65ms | p50=5.59ms | p95=14.66ms | p99=19.80ms | rss=3520KB | errs=0
+  [poll-idle100              ] rps=  2696.7 | MB/s=  0.34 | avg=6.91ms | p50=5.72ms | p95=16.04ms | p99=21.72ms | rss=3456KB | errs=0
+  [epoll-idle300             ] rps=  2744.9 | MB/s=  0.35 | avg=6.81ms | p50=5.72ms | p95=15.71ms | p99=21.39ms | rss=5568KB | errs=0
+  [poll-idle300              ] rps=  2525.9 | MB/s=  0.32 | avg=7.35ms | p50=6.12ms | p95=17.36ms | p99=23.55ms | rss=5376KB | errs=0
+  [cached-sample.txt         ] rps=  2722.5 | MB/s=  0.34 | avg=6.47ms | p50=5.46ms | p95=15.00ms | p99=20.37ms | rss=2432KB | errs=0
+  [nocache-sample.txt        ] rps=   113.3 | MB/s=  0.01 | avg=168.27ms | p50=153.62ms | p95=317.92ms | p99=454.72ms | rss=2560KB | errs=0
+  [cached-payload_64k.txt    ] rps=  2547.8 | MB/s=159.39 | avg=7.12ms | p50=6.06ms | p95=15.34ms | p99=20.73ms | rss=2560KB | errs=0
+  [nocache-payload_64k.txt   ] rps=   127.0 | MB/s=  7.95 | avg=148.66ms | p50=146.47ms | p95=277.86ms | p99=304.20ms | rss=2484KB | errs=0
+  [conc-10-sample            ] rps=  2838.2 | MB/s=  0.36 | avg=3.38ms | p50=2.93ms | p95=7.02ms | p99=9.38ms | rss=2432KB | errs=0
+  [conc-50-sample            ] rps=  2658.2 | MB/s=  0.34 | avg=14.97ms | p50=12.85ms | p95=35.84ms | p99=51.16ms | rss=2468KB | errs=0
+  [conc-100-sample           ] rps=  2605.8 | MB/s=  0.33 | avg=18.76ms | p50=15.04ms | p95=48.37ms | p99=73.64ms | rss=2396KB | errs=0
+  [conc-200-sample           ] rps=  2021.3 | MB/s=  0.26 | avg=30.65ms | p50=20.50ms | p95=93.09ms | p99=152.15ms | rss=2386KB | errs=0
+  [endpoint-api-status       ] rps=  2275.7 | MB/s=  1.83 | avg=7.99ms | p50=6.07ms | p95=21.04ms | p99=33.35ms | rss=2432KB | errs=0
+  [endpoint-api-dns-hit      ] rps=  2082.4 | MB/s=  0.27 | avg=8.75ms | p50=7.06ms | p95=22.18ms | p99=31.59ms | rss=2688KB | errs=0
+  [workers-1                 ] rps=  2335.8 | MB/s=  0.29 | avg=15.03ms | p50=12.42ms | p95=35.64ms | p99=50.32ms | rss=2980KB | errs=0
+  [workers-2                 ] rps=  2094.7 | MB/s=  0.27 | avg=16.64ms | p50=13.73ms | p95=41.22ms | p99=57.92ms | rss=2304KB | errs=0
+  [workers-4                 ] rps=  2188.3 | MB/s=  0.28 | avg=15.93ms | p50=12.76ms | p95=40.41ms | p99=58.59ms | rss=2304KB | errs=0
+
+=== RUDP 3-Trial Averaged Sweeps (80 pkts/sweep, 0%-40% loss) ===
+  stopwait   | loss= 0% | deliv=100.00% | retrans=  0.0 | fec_0rtt= 0.0 | time=  8.14ms | kbps= 2847.6
+  stopwait   | loss= 5% | deliv=100.00% | retrans=  4.3 | fec_0rtt= 0.0 | time= 61.85ms | kbps=  526.4
+  stopwait   | loss=10% | deliv=100.00% | retrans=  9.3 | fec_0rtt= 0.0 | time=109.40ms | kbps=  219.7
+  stopwait   | loss=20% | deliv=100.00% | retrans= 17.7 | fec_0rtt= 0.0 | time=283.04ms | kbps=   84.3
+  stopwait   | loss=30% | deliv=100.00% | retrans= 38.3 | fec_0rtt= 0.0 | time=660.94ms | kbps=   35.1
+  stopwait   | loss=40% | deliv=100.00% | retrans= 51.3 | fec_0rtt= 0.0 | time=1196.96ms | kbps=   21.9
+  sr-arq     | loss= 0% | deliv=100.00% | retrans=  0.0 | fec_0rtt= 0.0 | time=  0.76ms | kbps=29329.5
+  sr-arq     | loss= 5% | deliv=100.00% | retrans=  3.7 | fec_0rtt= 0.0 | time= 39.53ms | kbps=  616.8
+  sr-arq     | loss=10% | deliv=100.00% | retrans=  9.3 | fec_0rtt= 0.0 | time= 95.57ms | kbps=  252.4
+  sr-arq     | loss=20% | deliv=100.00% | retrans= 25.7 | fec_0rtt= 0.0 | time=187.84ms | kbps=  115.8
+  sr-arq     | loss=30% | deliv=100.00% | retrans= 34.3 | fec_0rtt= 0.0 | time=311.97ms | kbps=   69.6
+  sr-arq     | loss=40% | deliv=100.00% | retrans= 48.3 | fec_0rtt= 0.0 | time=395.56ms | kbps=   55.7
+  hybrid-fec | loss= 0% | deliv=100.00% | retrans=  0.0 | fec_0rtt= 0.0 | time=  0.93ms | kbps=27415.5
+  hybrid-fec | loss= 5% | deliv=100.00% | retrans=  2.0 | fec_0rtt= 2.7 | time= 11.85ms | kbps=12999.5
+  hybrid-fec | loss=10% | deliv=100.00% | retrans=  3.0 | fec_0rtt= 5.3 | time= 24.75ms | kbps= 1215.6
+  hybrid-fec | loss=20% | deliv=100.00% | retrans= 12.3 | fec_0rtt= 9.3 | time= 78.27ms | kbps=  330.1
+  hybrid-fec | loss=30% | deliv=100.00% | retrans= 21.7 | fec_0rtt=11.7 | time=141.77ms | kbps=  176.4
+  hybrid-fec | loss=40% | deliv=100.00% | retrans= 42.0 | fec_0rtt=10.0 | time=1022.77ms | kbps=   55.2
+
+Saved benchmarks to benchmarks/ and root JSON/CSV files.

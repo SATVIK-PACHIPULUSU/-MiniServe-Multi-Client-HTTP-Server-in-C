@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MiniServe — Multi-Client HTTP Server in C</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <span class="badge">KL University Hyderabad • CNNP 25CS2208E • Group G-1 (Sec A7)</span>
+      <h1>MiniServe</h1>
+      <p class="subtitle">Multi-Client HTTP/1.1 Server in C with <code>epoll</code> Async I/O, DNS Resolution, Keep-Alive Management &amp; RUDP Packet-Loss Recovery</p>
+    </header>
+
+    <section class="grid">
+      <div class="card">
+        <h3>Asynchronous I/O</h3>
+        <p>Non-blocking Linux <code>epoll</code> loop multiplexing concurrent TCP HTTP clients and UDP RUDP telemetry sockets.</p>
+      </div>
+      <div class="card">
+        <h3>HTTP/1.1 &amp; Security</h3>
+        <p>Persistent Keep-Alive connections, idle timeout reaping, MIME typing, and <code>realpath()</code> CWE-22 traversal defense.</p>
+      </div>
+      <div class="card">
+        <h3>DNS + TTL Cache</h3>
+        <p>Protocol-independent <code>getaddrinfo()</code> resolution (IPv4/IPv6) with an in-memory TTL cache via <code>/api/dns</code>.</p>
+      </div>
+      <div class="card">
+        <h3>RUDP Loss Recovery</h3>
+        <p>Sequence-numbered UDP packets, FNV-1a checksums, RFC 6298 SRTT/RTO timers, and automated retransmission recovery.</p>
+      </div>
+    </section>
+
+    <section class="actions">
+      <a class="btn primary" href="/status">Open Live /status Dashboard</a>
+      <a class="btn" href="/api/status">Inspect /api/status JSON</a>
+      <a class="btn" href="/api/dns?host=localhost">Test /api/dns?host=localhost</a>
+      <a class="btn" href="/sample.txt">Static Text Asset</a>
+    </section>
+
+    <footer>
+      <strong>Team:</strong> Satvik Pachipulusu (2510030227) • Konda Venkata Srinath (2510030106) • Padmavati Kovvali (2510030085) |
+      <strong>Supervisor:</strong> Prof. (Dr.) P. Lalitha Surya Kumari
+    </footer>
+  </main>
+</body>
+</html>

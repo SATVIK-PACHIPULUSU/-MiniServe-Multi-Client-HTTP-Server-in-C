@@ -1,0 +1,19 @@
+# Compiled C binaries, object files & dependency files
+bin/
+*.o
+*.d
+*.so
+*.a
+*.exe
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp

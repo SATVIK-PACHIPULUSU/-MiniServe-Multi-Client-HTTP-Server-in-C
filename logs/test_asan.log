@@ -1,0 +1,19 @@
+python3 tests/test_suite.py
+=== MiniServe v2.0 Automated Test Suite ===
+  [PASS] Build            | Binary exists and --help documents all flags (38.5 ms)
+  [PASS] Build            | Rejects invalid -m backend cleanly (18.4 ms)
+  [PASS] EPOLL            | HTTP GET/HEAD/404/405 & 64KB static response (30.4 ms)
+  [PASS] EPOLL            | Partial TCP reads, HTTP pipelining & empty disconnect (45.6 ms)
+  [PASS] EPOLL            | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (4.3 ms)
+  [PASS] EPOLL            | Connection management: Slowloris 408 & Keep-Alive reaper (5202.3 ms)
+  [PASS] DNS              | Async DNS (eventfd), invalid host, 1s TTL expiry, stale & concurrent (1186.6 ms)
+  [PASS] XOR-FEC          | Corrupt/bad-magic drop, OOO 0-RTT FEC, 2-loss/no-parity/tail guards (770.8 ms)
+  [PASS] RUDP             | Stop-Wait, SR-ARQ & Hybrid XOR-FEC sweeps (up to 40% loss) (4063.8 ms)
+  [PASS] Dashboard        | /status UI, invalid query 400 & JSON schema validation (354.2 ms)
+  [PASS] POLL             | HTTP GET/HEAD/404/405 & 64KB static response (30.2 ms)
+  [PASS] POLL             | Partial TCP reads, HTTP pipelining & empty disconnect (46.5 ms)
+  [PASS] POLL             | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (4.8 ms)
+  [PASS] POLL             | Connection management: Slowloris 408 & Keep-Alive reaper (5201.7 ms)
+  [PASS] Concurrency      | SO_REUSEPORT 2-worker shared mmap metrics & graceful SIGTERM (110.2 ms)
+
+ALL 15 TEST GROUPS/CASES PASSED!

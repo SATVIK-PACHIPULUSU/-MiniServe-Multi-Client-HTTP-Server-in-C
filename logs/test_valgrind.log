@@ -1,0 +1,30 @@
+python3 tests/test_suite.py --valgrind
+=== MiniServe v2.0 Automated Test Suite ===
+  [PASS] Build            | Binary exists and --help documents all flags (8.9 ms)
+  [PASS] Build            | Rejects invalid -m backend cleanly (5.4 ms)
+  [PASS] EPOLL            | HTTP GET/HEAD/404/405 & 64KB static response (128.6 ms)
+  [PASS] EPOLL            | Partial TCP reads, HTTP pipelining & empty disconnect (66.7 ms)
+  [PASS] EPOLL            | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (22.7 ms)
+  [PASS] EPOLL            | Connection management: Slowloris 408 & Keep-Alive reaper (5202.3 ms)
+  [PASS] DNS              | Async DNS (eventfd), invalid host, 1s TTL expiry, stale & concurrent (1291.4 ms)
+  [PASS] XOR-FEC          | Corrupt/bad-magic drop, OOO 0-RTT FEC, 2-loss/no-parity/tail guards (793.1 ms)
+  [PASS] RUDP             | Stop-Wait, SR-ARQ & Hybrid XOR-FEC sweeps (up to 40% loss) (1719.3 ms)
+  [PASS] Dashboard        | /status UI, invalid query 400 & JSON schema validation (391.4 ms)
+
+=== Valgrind Summary ===
+==587== Memcheck, a memory error detector
+==587== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.
+==587== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==587== Command: ./bin/miniserve -p 18080 -u 18081 -r ./www -m epoll -t 2 --header-timeout 2 --dns-ttl 1 -q
+==587== 
+==587== 
+==587== HEAP SUMMARY:
+==587==     in use at exit: 0 bytes in 0 blocks
+==587==   total heap usage: 124 allocs, 124 frees, 646,199 bytes allocated
+==587== 
+==587== All heap blocks were freed -- no leaks are possible
+==587== 
+==587== For lists of detected and suppressed errors, rerun with: -s
+==587== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+
+ALL 10 TEST GROUPS/CASES PASSED!

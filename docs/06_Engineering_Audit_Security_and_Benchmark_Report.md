@@ -1,0 +1,80 @@
+# MiniServe v2.0 — Engineering Audit, Security Assessment & Reproducible Benchmark Report
+
+**Project:** `MiniServe: Multi-Client HTTP Server in C` (`MiniServe v2.0`)  
+**Course:** CNNP (`25CS2208E`) | KL University Hyderabad | Section A7, Group G-1
+
+---
+
+## 1. Phase 1 Codebase Audit & Remediated Defects
+
+All modules (`src/*.c`, `include/*.h`, `tests/test_suite.py`, `Makefile`) were audited line-by-line before editing. Verified findings and fixes applied:
+
+| Severity | Finding & Root Cause | Module / Location | Remediation Applied & Verified |
+|---|---|---|---|
+| **High** | `test_suite.py` multi-worker loop passed `-w 1` three times and labeled results `workers=1,2,4` | `tests/test_suite.py` | Rewrote benchmark harness to pass real `-w 1, 2, 4` and verify `SO_REUSEPORT` via `/api/status`. |
+| **High** | `SO_REUSEPORT` `-w` workers used process-private stack `server_metrics_t` and overwrote `cfg->workers=1` | `src/main.c`, `src/server_epoll.c` | Allocated `server_metrics_t` in `mmap(MAP_SHARED | MAP_ANONYMOUS)` when `workers > 1`; split `server_run_worker()` preserving `cfg->workers`. |
+| **High** | Client `rudp_checksum(&ack)` could read uninitialized stack bytes if a malformed ACK had non-zero `payload_len` | `src/rudp.c` | Zero-initialized `pkt`/`ack` buffers, forced `pay_bytes = 0` for `ACK`, rejected `ntohs(ack.payload_len) != 0` before checksumming, added `bad_packets` metric. |
+| **High** | Static file open had `realpath()`/`stat()`-to-`fopen()` TOCTOU window and lacked file size bound | `src/http.c` | Replaced `fopen()` with `open(resolved, O_RDONLY \| O_NOFOLLOW \| O_CLOEXEC)` + `fstat()` `S_ISREG` + `16 MiB` limit; bypassed cache when path contains `..`, `\`, or `%`. |
+| **High** | `Connection:` check used substring search (`ci_contains`) over whole header buffer; `CWE-444` missed obs-fold & pre-colon whitespace | `src/http.c` | Implemented strict RFC 9112 line-by-line parser (`parse_http_headers`): rejects pre-colon whitespace (`Content-Length :`), obs-fold, bare LF, duplicate `Host`/missing `HTTP/1.1` `Host`, bad request-line grammar (`400`/`414`). |
+| **High** | Async DNS `done` queue could silently drop results if full, lacked FD-reuse guard, and single worker could stall behind one `getaddrinfo()` | `src/dns.c`, `include/http.h`, `src/server_epoll.c` | Added 2-thread worker pool with capacity reservation across `queued + active + done`, monotonic `conn_id` validation, and 15 s reaper timeout (`504 Gateway Timeout`). |
+| **Medium** | Pipelined HTTP requests used mutual recursion (`handle_client_write` -> `http_process_request` -> `handle_client_write`); `405` lacked `Allow` header | `src/server_epoll.c`, `src/http.c` | Converted write pipeline to iterative `for (;;)` loop; added `Allow: GET, HEAD` on `405`; added 503 backpressure on `cfd >= MAX_CONNS`. |
+| **Medium** | `Makefile` lacked `_XOPEN_SOURCE=700` alongside `_POSIX_C_SOURCE=200809L` for strict portable `realpath()` declaration and lacked `.d` dependency tracking | `Makefile` | Added `-D_XOPEN_SOURCE=700 -MMD -MP` + `-include $(DEPS)` plus `debug` and `ubsan` targets. |
+
+---
+
+## 2. Security & Boundary Verification Summary
+
+Tested programmatically by `tests/test_suite.py` (`run_core_server_tests`):
+- **`CWE-22` Path Traversal:** `/../../etc/passwd`, `/%2e%2e/%2e%2e/etc/passwd`, `/sample.txt%00.html`, and `/..\etc\passwd` all return `403 Forbidden`; canonical paths are opened with `O_NOFOLLOW | O_CLOEXEC`.
+- **`CWE-444` Request Smuggling & Framing:** Rejected `CL+TE`, duplicate `CL`, pre-colon space `Content-Length : 4`, obs-fold `\r\n folded:`, body-bearing `GET` (`CL: 4`), missing/duplicate `HTTP/1.1 Host`, malformed syntax (`400 Bad Request`), and URIs >767 bytes (`414 URI Too Long`). Verified spoofed `X-Dummy: Connection: close` cannot terminate Keep-Alive.
+- **Availability / Slowloris / Exhaustion:** Partial headers stalled past `--header-timeout` receive `408 Request Timeout`; idle sockets reap dynamically (`eff_ka_ms`); `CONN_WAIT_DNS` past 15 s returns `504 Gateway Timeout`; `cfd >= MAX_CONNS` receives non-blocking `503 Service Unavailable`.
+
+---
+
+## 3. Reproducible Multi-Trial Benchmarks (WSL2 `6.6.87.2`, GCC `15.2.0`, x86_64)
+
+- **Configuration:** Loopback `127.0.0.1`, Python `3.14.4` `ThreadPoolExecutor` HTTP load generator with 20 warm-up requests and 2 trials per HTTP config (3 trials per RUDP config); static files hosted under `/mnt/e/Projects/MiniServe/www` (WSL2 9P cross-OS filesystem).
+
+| Benchmark Case | Avg RPS | MB/s | Avg (ms) | P50 (ms) | P95 (ms) | P99 (ms) | RSS (KB) | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `epoll-idle0` (20c) | 2,911.8 | 0.36 | 6.38 | 5.41 | 13.97 | 19.90 | 2,432 | 0 |
+| `poll-idle0` (20c) | 2,827.7 | 0.35 | 6.59 | 5.52 | 15.16 | 20.51 | 2,432 | 0 |
+| `epoll-idle100` (20c) | 2,799.0 | 0.35 | 6.65 | 5.59 | 14.66 | 19.80 | 3,520 | 0 |
+| `poll-idle100` (20c) | 2,696.7 | 0.34 | 6.91 | 5.72 | 16.04 | 21.72 | 3,456 | 0 |
+| `epoll-idle300` (20c) | 2,744.9 | 0.35 | 6.81 | 5.72 | 15.71 | 21.39 | 5,568 | 0 |
+| `poll-idle300` (20c) | 2,525.9 | 0.32 | 7.35 | 6.12 | 17.36 | 23.55 | 5,376 | 0 |
+| `cached-sample.txt` (132 B) | 2,722.5 | 0.34 | 6.47 | 5.46 | 15.00 | 20.37 | 2,432 | 0 |
+| `nocache-sample.txt` (`--no-cache`) | 113.3 | 0.01 | 168.27 | 153.62 | 317.92 | 454.72 | 2,560 | 0 |
+| `cached-payload_64k.txt` (65.6 KB) | 2,547.8 | 159.39 | 7.12 | 6.06 | 15.34 | 20.73 | 2,560 | 0 |
+| `nocache-payload_64k.txt` | 127.0 | 7.95 | 148.66 | 146.47 | 277.86 | 304.20 | 2,484 | 0 |
+| `conc-10-sample` | 2,838.2 | 0.36 | 3.38 | 2.93 | 7.02 | 9.38 | 2,432 | 0 |
+| `conc-50-sample` | 2,658.2 | 0.34 | 14.97 | 12.85 | 35.84 | 51.16 | 2,468 | 0 |
+| `conc-100-sample` | 2,605.8 | 0.33 | 18.76 | 15.04 | 48.37 | 73.64 | 2,396 | 0 |
+| `conc-200-sample` | 2,021.3 | 0.26 | 30.65 | 20.50 | 93.09 | 152.15 | 2,386 | 0 |
+| `endpoint-api-status` | 2,275.7 | 1.83 | 7.99 | 6.07 | 21.04 | 33.35 | 2,432 | 0 |
+| `endpoint-api-dns-hit` | 2,082.4 | 0.27 | 8.75 | 7.06 | 22.18 | 31.59 | 2,688 | 0 |
+| `workers-1` / `workers-2` / `workers-4` (40c) | 2,335.8 / 2,094.7 / 2,188.3 | 0.29 / 0.27 / 0.28 | 15.0–16.6 | 12.4–13.7 | 35.6–41.2 | 50.3–58.6 | 2,980 / 2,304 | 0 |
+
+### RUDP Loss Recovery (80 Packets/Sweep, 3-Trial Averages, `0%–40%` Loss)
+
+| Loss % | Stop-Wait Time (ms) / Retrans | SR-ARQ Time (ms) / Retrans | Hybrid XOR-FEC Time (ms) / Retrans / 0-RTT FEC | Delivery (%) |
+|---:|---|---|---|---:|
+| **0%** | 8.14 ms / 0.0 | 0.76 ms / 0.0 | 0.93 ms / 0.0 / 0.0 | 100.00% |
+| **5%** | 61.85 ms / 4.3 | 39.53 ms / 3.7 | **11.85 ms / 2.0 / 2.7** | 100.00% |
+| **10%** | 109.40 ms / 9.3 | 95.57 ms / 9.3 | **24.75 ms / 3.0 / 5.3** | 100.00% |
+| **20%** | 283.04 ms / 17.7 | 187.84 ms / 25.7 | **78.27 ms / 12.3 / 9.3** | 100.00% |
+| **30%** | 660.94 ms / 38.3 | 311.97 ms / 34.3 | **141.77 ms / 21.7 / 11.7** | 100.00% |
+| **40%** | 1196.96 ms / 51.3 | 395.56 ms / 48.3 | 1022.77 ms / 42.0 / 10.0 | 100.00% |
+
+---
+
+## 4. Scientific Boundaries, Novelty Distinction & Known Limitations
+
+- **Existing Algorithms/RFCs:** `epoll`/`poll`, HTTP/1.1 (RFC 9110/9112), `getaddrinfo()` (RFC 3493), Serve-Stale (RFC 8767), Selective-Repeat ARQ + RTO (RFC 6298), anti-ambiguity RTT rules (RFC 9002), and XOR-FEC (RFC 9265) are established standards.
+- **Our Engineering Contribution:** Tight C11 integration unifying dual `epoll`/`poll` multiplexing, load-conditioned HTTP reaping, `eventfd` DNS Serve-Stale offload, and Hybrid ARQ+XOR-FEC over UDP with live atomic `/api/status` observability in <2,100 LOC, zero leaks, and full ASan/Valgrind cleanliness.
+- **Known Limitations:**
+  1. Single-parity XOR-FEC ($K=4$) can mathematically recover **at most 1 lost packet per 4-packet group**; at `>= 40%` loss, multi-drop blocks fall back to exponential-backoff SR-ARQ (verified explicitly in raw UDP tests and 40% sweeps).
+  2. `getaddrinfo()` has no POSIX per-call timeout inside glibc; MiniServe guards HTTP clients with a 15 s reaper timeout (`504`) and a 2-thread pool, whereas a custom wire-DNS UDP stub would allow sub-second resolver cancellation (future work).
+  3. Cache speedup (~20×–24× vs. `--no-cache`) is measured specifically on WSL2 cross-OS 9P (`/mnt/e`), where uncached filesystem syscalls cross the VM boundary; native Linux tmpfs/ext4 page cache gaps are smaller.
+  4. Loopback `ThreadPoolExecutor` in Python hits Python client/GIL overhead near ~2,900 req/s, limiting observed scaling of multi-process `SO_REUSEPORT` workers (`-w 2/4`).
+  5. IPv4 UDP listener (`AF_INET`) in `rudp.c`; HTTP/1.1 server uses plain TCP (TLS termination out of scope).

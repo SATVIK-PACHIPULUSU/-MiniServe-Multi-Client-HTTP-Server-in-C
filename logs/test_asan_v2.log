@@ -1,0 +1,21 @@
+python3 tests/test_suite.py
+=== MiniServe v2.0 Automated Test Suite ===
+  [PASS] Build            | Binary exists and --help documents all flags (42.5 ms)
+  [PASS] Build            | Rejects invalid -m backend cleanly (21.3 ms)
+  [PASS] EPOLL            | HTTP GET/HEAD/ETag-304/404/405 & OWASP headers (33.1 ms)
+  [PASS] EPOLL            | Partial TCP reads, HTTP pipelining & empty disconnect (45.3 ms)
+  [PASS] EPOLL            | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (4.6 ms)
+  [PASS] EPOLL            | Connection management: Slowloris 408 & Keep-Alive reaper (5201.5 ms)
+  [PASS] DNS              | Async DNS (eventfd), neg-cache, 1s TTL, stale & concurrent (1193.1 ms)
+  [PASS] XOR-FEC          | Corrupt/bad-magic drop, OOO 0-RTT FEC, 2-loss/no-parity/tail guards (801.6 ms)
+  [PASS] RUDP             | Stop-Wait, SR-ARQ & Hybrid XOR-FEC sweeps (0%-40% loss) (4675.1 ms)
+  [PASS] Observability    | /status UI, Prometheus /metrics & JSON schema validation (356.7 ms)
+  [PASS] Fuzz+Stability   | Randomized HTTP/UDP fuzzing & FD-leak churn verification (4081.6 ms)
+  [PASS] POLL             | HTTP GET/HEAD/ETag-304/404/405 & OWASP headers (33.4 ms)
+  [PASS] POLL             | Partial TCP reads, HTTP pipelining & empty disconnect (46.5 ms)
+  [PASS] POLL             | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (5.2 ms)
+  [PASS] POLL             | Connection management: Slowloris 408 & Keep-Alive reaper (5201.3 ms)
+  [PASS] Concurrency      | SO_REUSEPORT 2-worker shared mmap metrics & graceful SIGTERM (132.0 ms)
+  [PASS] Limits+503       | Strict banner redaction, --max-req-bytes 1024 & --max-conns 16 503 backpressure (85.6 ms)
+
+ALL 17 TEST GROUPS/CASES PASSED!

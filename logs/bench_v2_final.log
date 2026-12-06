@@ -1,0 +1,65 @@
+python3 tests/test_suite.py --bench
+=== MiniServe v2.0 Automated Test Suite ===
+  [PASS] Build            | Binary exists and --help documents all flags (15.2 ms)
+  [PASS] Build            | Rejects invalid -m backend cleanly (8.9 ms)
+  [PASS] EPOLL            | HTTP GET/HEAD/ETag-304/404/405 & OWASP headers (36.4 ms)
+  [PASS] EPOLL            | Partial TCP reads, HTTP pipelining & empty disconnect (47.7 ms)
+  [PASS] EPOLL            | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (3.7 ms)
+  [PASS] EPOLL            | Connection management: Slowloris 408 & Keep-Alive reaper (5201.3 ms)
+  [PASS] DNS              | Async DNS (eventfd), neg-cache, 1s TTL, stale & concurrent (1392.2 ms)
+  [PASS] XOR-FEC          | Corrupt/bad-magic drop, OOO 0-RTT FEC, 2-loss/no-parity/tail guards (785.4 ms)
+  [PASS] RUDP             | Stop-Wait, SR-ARQ & Hybrid XOR-FEC sweeps (0%-40% loss) (6205.6 ms)
+  [PASS] Observability    | /status UI, Prometheus /metrics & JSON schema validation (354.3 ms)
+  [PASS] Fuzz+Stability   | Randomized HTTP/UDP fuzzing & FD-leak churn verification (4047.1 ms)
+  [PASS] POLL             | HTTP GET/HEAD/ETag-304/404/405 & OWASP headers (30.5 ms)
+  [PASS] POLL             | Partial TCP reads, HTTP pipelining & empty disconnect (45.6 ms)
+  [PASS] POLL             | Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks (3.2 ms)
+  [PASS] POLL             | Connection management: Slowloris 408 & Keep-Alive reaper (5201.4 ms)
+  [PASS] Concurrency      | SO_REUSEPORT 2-worker shared mmap metrics & graceful SIGTERM (98.0 ms)
+  [PASS] Limits+503       | Strict banner redaction, --max-req-bytes 1024 & --max-conns 16 503 backpressure (66.1 ms)
+
+ALL 17 TEST GROUPS/CASES PASSED!
+
+=== Reproducible Benchmark Suite (Multi-Trial Averaged + Warm-Up) ===
+Environment: {"os": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.43", "machine": "x86_64", "python": "3.14.4", "cwd": "/mnt/e/Projects/MiniServe", "timestamp": "2026-12-04T04:26:12"}
+  [epoll-idle0               ] rps=  2759.8 | MB/s=  0.35 | avg=6.75ms | p50=5.76ms | p95=14.76ms | p99=20.09ms | rss=2624KB | errs=0
+  [poll-idle0                ] rps=  2681.1 | MB/s=  0.34 | avg=7.00ms | p50=5.89ms | p95=15.52ms | p99=22.23ms | rss=2624KB | errs=0
+  [epoll-idle100             ] rps=  2722.3 | MB/s=  0.34 | avg=6.97ms | p50=5.93ms | p95=15.24ms | p99=20.83ms | rss=3712KB | errs=0
+  [poll-idle100              ] rps=  2604.2 | MB/s=  0.33 | avg=7.21ms | p50=6.07ms | p95=16.13ms | p99=22.00ms | rss=3584KB | errs=0
+  [epoll-idle300             ] rps=  2711.3 | MB/s=  0.34 | avg=6.90ms | p50=5.86ms | p95=15.44ms | p99=21.59ms | rss=5632KB | errs=0
+  [poll-idle300              ] rps=  2379.4 | MB/s=  0.30 | avg=7.66ms | p50=6.41ms | p95=17.43ms | p99=24.78ms | rss=5696KB | errs=0
+  [cached-sample.txt         ] rps=  2686.2 | MB/s=  0.34 | avg=6.65ms | p50=5.67ms | p95=14.89ms | p99=20.55ms | rss=2752KB | errs=0
+  [nocache-sample.txt        ] rps=   134.8 | MB/s=  0.02 | avg=139.90ms | p50=138.65ms | p95=216.00ms | p99=287.41ms | rss=2688KB | errs=0
+  [cached-payload_64k.txt    ] rps=  2337.3 | MB/s=146.22 | avg=7.76ms | p50=6.62ms | p95=16.35ms | p99=23.36ms | rss=2752KB | errs=0
+  [nocache-payload_64k.txt   ] rps=   116.8 | MB/s=  7.30 | avg=163.49ms | p50=154.20ms | p95=295.91ms | p99=371.11ms | rss=2640KB | errs=0
+  [conc-10-sample            ] rps=  2640.8 | MB/s=  0.34 | avg=3.60ms | p50=3.07ms | p95=7.80ms | p99=10.04ms | rss=2624KB | errs=0
+  [conc-50-sample            ] rps=  2412.3 | MB/s=  0.30 | avg=15.17ms | p50=12.70ms | p95=36.54ms | p99=54.03ms | rss=2640KB | errs=0
+  [conc-100-sample           ] rps=  2147.6 | MB/s=  0.27 | avg=24.30ms | p50=16.53ms | p95=71.69ms | p99=110.96ms | rss=2690KB | errs=0
+  [conc-200-sample           ] rps=  2213.1 | MB/s=  0.28 | avg=26.99ms | p50=20.28ms | p95=75.87ms | p99=117.92ms | rss=2522KB | errs=0
+  [endpoint-api-status       ] rps=  2551.1 | MB/s=  2.65 | avg=7.14ms | p50=5.97ms | p95=16.02ms | p99=21.93ms | rss=2560KB | errs=0
+  [endpoint-api-dns-hit      ] rps=  2663.1 | MB/s=  0.34 | avg=7.04ms | p50=5.85ms | p95=15.91ms | p99=21.66ms | rss=2816KB | errs=0
+  [workers-1                 ] rps=  2499.3 | MB/s=  0.32 | avg=14.86ms | p50=12.32ms | p95=33.25ms | p99=44.50ms | rss=3198KB | errs=0
+  [workers-2                 ] rps=  2416.7 | MB/s=  0.30 | avg=15.03ms | p50=12.40ms | p95=34.24ms | p99=47.12ms | rss=2304KB | errs=0
+  [workers-4                 ] rps=  2292.6 | MB/s=  0.29 | avg=15.73ms | p50=13.14ms | p95=37.33ms | p99=51.53ms | rss=2304KB | errs=0
+
+=== RUDP 3-Trial Averaged Sweeps (80 pkts/sweep, 0%-40% loss) ===
+  stopwait   | loss= 0% | deliv=100.00% | retrans=  0.0 | fec_0rtt= 0.0 | time=  8.13ms | kbps= 2824.8
+  stopwait   | loss= 5% | deliv=100.00% | retrans=  5.0 | fec_0rtt= 0.0 | time= 68.56ms | kbps=  363.2
+  stopwait   | loss=10% | deliv=100.00% | retrans=  8.3 | fec_0rtt= 0.0 | time=124.38ms | kbps=  257.4
+  stopwait   | loss=20% | deliv=100.00% | retrans= 24.7 | fec_0rtt= 0.0 | time=372.95ms | kbps=   63.7
+  stopwait   | loss=30% | deliv=100.00% | retrans= 36.0 | fec_0rtt= 0.0 | time=1002.70ms | kbps=   28.9
+  stopwait   | loss=40% | deliv=100.00% | retrans= 52.3 | fec_0rtt= 0.0 | time=975.16ms | kbps=   25.5
+  sr-arq     | loss= 0% | deliv=100.00% | retrans=  0.0 | fec_0rtt= 0.0 | time=  0.85ms | kbps=25844.4
+  sr-arq     | loss= 5% | deliv=100.00% | retrans=  4.3 | fec_0rtt= 0.0 | time= 52.30ms | kbps=  438.2
+  sr-arq     | loss=10% | deliv=100.00% | retrans=  6.7 | fec_0rtt= 0.0 | time= 75.14ms | kbps=  305.6
+  sr-arq     | loss=20% | deliv=100.00% | retrans= 19.3 | fec_0rtt= 0.0 | time=276.07ms | kbps=   98.0
+  sr-arq     | loss=30% | deliv=100.00% | retrans= 28.0 | fec_0rtt= 0.0 | time=298.14ms | kbps=   72.9
+  sr-arq     | loss=40% | deliv=100.00% | retrans= 64.7 | fec_0rtt= 0.0 | time=2345.38ms | kbps=   17.7
+  hybrid-fec | loss= 0% | deliv=100.00% | retrans=  0.0 | fec_0rtt= 0.0 | time=  0.69ms | kbps=35383.4
+  hybrid-fec | loss= 5% | deliv=100.00% | retrans=  1.3 | fec_0rtt= 2.3 | time=  8.15ms | kbps=12420.0
+  hybrid-fec | loss=10% | deliv=100.00% | retrans=  4.7 | fec_0rtt= 7.3 | time= 29.77ms | kbps= 1118.4
+  hybrid-fec | loss=20% | deliv=100.00% | retrans=  9.3 | fec_0rtt= 9.3 | time= 66.70ms | kbps=  384.2
+  hybrid-fec | loss=30% | deliv=100.00% | retrans= 19.0 | fec_0rtt= 9.7 | time=181.91ms | kbps=  140.4
+  hybrid-fec | loss=40% | deliv=100.00% | retrans= 41.7 | fec_0rtt= 7.0 | time=416.76ms | kbps=   72.4
+
+Saved benchmarks to benchmarks/ and root JSON/CSV files.

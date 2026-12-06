@@ -1,0 +1,4 @@
+MiniServe Static Asset Verification File
+Course: CNNP (25CS2208E) - KL University Hyderabad
+Group: Section A7, Group G-1
+Status: OK
