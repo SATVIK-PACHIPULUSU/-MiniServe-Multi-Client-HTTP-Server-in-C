@@ -2,21 +2,28 @@
   const badge = document.getElementById("liveBadge");
   const liveText = document.getElementById("liveText");
   const labHint = document.getElementById("labHint");
+  const isGhPages = location.hostname.endsWith(".github.io");
 
   const setText = (id, txt) => {
     const el = document.getElementById(id);
     if (el) el.textContent = txt;
   };
 
+  function markStaticLinks() {
+    document.querySelectorAll("[data-live-link]").forEach((a) => {
+      a.title = "Requires running ./bin/miniserve in Linux/WSL2 (static host serves HTML/CSS/JS only)";
+    });
+  }
+
   async function refreshStatus() {
     try {
-      const res = await fetch("/api/status", { cache: "no-store" });
+      const res = await fetch("api/status", { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const d = await res.json();
 
       badge.dataset.state = "live";
       liveText.textContent = "Live C11 Server";
-      labHint.textContent = "Connected to /api/status (auto-refresh 2s)";
+      labHint.textContent = "Connected to /api/status (auto-refresh 2.5s)";
 
       setText("tActive", d.active_conns + " / " + (d.effective_ka_ms / 1000).toFixed(1) + "s");
       setText("tReqs", d.total_http_reqs + " (<=" + d.latency_percentiles_ms.p95_le + "ms)");
@@ -27,8 +34,9 @@
       return d;
     } catch (_) {
       badge.dataset.state = "static";
-      liveText.textContent = "Static Preview";
-      labHint.textContent = "Start ./bin/miniserve -p 8080 -u 8081 -r ./www for live experiments";
+      liveText.textContent = isGhPages ? "GitHub Pages (Static)" : "Static Preview";
+      labHint.textContent = "Static frontend active — start ./bin/miniserve -p 8080 -u 8081 -r ./www in WSL2/Linux for live C11 endpoints";
+      markStaticLinks();
       return null;
     }
   }
@@ -39,12 +47,16 @@
     const outage = document.getElementById("dnsOutage").checked ? "&simulate_outage=1" : "";
     out.textContent = "Resolving via 2-thread eventfd pool...";
     try {
-      const r = await fetch("/api/dns?host=" + host + outage);
+      const r = await fetch("api/dns?host=" + host + outage);
+      if (!r.ok) throw new Error("HTTP " + r.status);
       const data = await r.json();
       out.textContent = JSON.stringify(data, null, 2);
       refreshStatus();
     } catch (_) {
-      out.textContent = "Live /api/dns unavailable in static preview.\nRun: ./bin/miniserve -p 8080 -u 8081 -r ./www";
+      out.textContent =
+        "Live C11 endpoint /api/dns is not active on static hosting.\n" +
+        "Run in WSL2/Linux to query live eventfd() DNS + RFC 8767 Serve-Stale:\n" +
+        "  cd MiniServe && make && ./bin/miniserve -p 8080 -u 8081 -r ./www";
     }
   });
 
@@ -55,13 +67,17 @@
     const loss = encodeURIComponent(document.getElementById("rudpLoss").value || "20");
     out.textContent = "Running RUDP burst (" + mode + ", count=" + cnt + ", loss=" + loss + "%)...";
     try {
-      await fetch("/api/rudp/test?count=" + cnt + "&loss=" + loss + "&mode=" + mode);
+      const r = await fetch("api/rudp/test?count=" + cnt + "&loss=" + loss + "&mode=" + mode);
+      if (!r.ok) throw new Error("HTTP " + r.status);
       setTimeout(async () => {
         const d = await refreshStatus();
         if (d && d.rudp) out.textContent = JSON.stringify(d.rudp, null, 2);
       }, 250);
     } catch (_) {
-      out.textContent = "Live /api/rudp/test unavailable in static preview.\nRun: ./bin/miniserve --rudp-client 127.0.0.1 8081 --count 80 --loss 20 --rudp-mode hybrid-fec";
+      out.textContent =
+        "Live UDP RUDP testbed (:8081) requires the compiled C11 binary.\n" +
+        "Run locally in WSL2/Linux:\n" +
+        "  ./bin/miniserve --rudp-client 127.0.0.1 8081 --count " + cnt + " --loss " + loss + " --rudp-mode " + mode;
     }
   });
 

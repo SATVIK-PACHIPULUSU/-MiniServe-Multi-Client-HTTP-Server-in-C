@@ -1,0 +1,24 @@
+name: MiniServe C11 CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build release (-std=c11 -Wall -Wextra -Werror) and run 17 test groups
+        run: |
+          make release
+          make test
+
+      - name: Build ASan + UBSan and run 17 test groups
+        run: |
+          make asan
+          make test

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MiniServe v2.0 — Event-Driven HTTP/1.1 &amp; RUDP Server in C11</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
@@ -20,7 +20,7 @@
         <a href="#work">Work Done</a>
         <a href="#benchmarks">Benchmarks</a>
         <a href="#lab">Live Lab</a>
-        <a href="/status">Telemetry UI</a>
+        <a href="status" data-live-link>Telemetry UI</a>
       </nav>
       <div class="live-pill" id="liveBadge" data-state="checking">
         <span class="dot"></span>
@@ -43,8 +43,8 @@
         </p>
         <div class="hero-actions">
           <a class="btn primary" href="#lab">Run Live Experiments</a>
-          <a class="btn" href="/status">Full /status Dashboard</a>
-          <a class="btn ghost" href="/metrics">Prometheus /metrics</a>
+          <a class="btn" href="status" data-live-link>Full /status Dashboard</a>
+          <a class="btn ghost" href="metrics" data-live-link>Prometheus /metrics</a>
         </div>
       </div>
 
@@ -329,11 +329,11 @@
 
       <div class="endpoints-strip">
         <span>Endpoints:</span>
-        <a href="/status"><code>GET /status</code></a>
-        <a href="/api/status"><code>GET /api/status</code></a>
-        <a href="/metrics"><code>GET /metrics</code></a>
-        <a href="/api/dns?host=localhost"><code>GET /api/dns?host=localhost</code></a>
-        <a href="/sample.txt"><code>GET /sample.txt</code></a>
+        <a href="status" data-live-link><code>GET /status</code></a>
+        <a href="api/status" data-live-link><code>GET /api/status</code></a>
+        <a href="metrics" data-live-link><code>GET /metrics</code></a>
+        <a href="api/dns?host=localhost" data-live-link><code>GET /api/dns?host=localhost</code></a>
+        <a href="sample.txt"><code>GET /sample.txt</code></a>
       </div>
     </section>
 
@@ -347,6 +347,6 @@
     </footer>
   </main>
 
-  <script src="/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
