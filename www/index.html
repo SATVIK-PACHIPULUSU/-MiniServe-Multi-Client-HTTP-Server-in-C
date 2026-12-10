@@ -283,6 +283,13 @@
         <span class="sec-meta" id="labHint">Connect to running MiniServe instance on port 8080</span>
       </div>
 
+      <div class="bridge-bar">
+        <span><strong>Local C11 Bridge:</strong></span>
+        <input id="backendUrl" type="url" value="http://127.0.0.1:8080" aria-label="Local MiniServe URL">
+        <button class="btn" type="button" id="connectLiveBtn">Connect Live Server</button>
+        <span class="bridge-note">Auto-bridges when <code>./bin/miniserve -p 8080</code> runs locally; otherwise runs browser simulation.</span>
+      </div>
+
       <div class="lab-grid">
         <!-- Async DNS Box -->
         <div class="panel">
@@ -346,6 +353,17 @@
       </div>
     </footer>
   </main>
+
+  <div class="drawer-overlay" id="endpointDrawer" hidden>
+    <div class="drawer-card" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <div class="drawer-head">
+        <h3 id="drawerTitle">Endpoint Output</h3>
+        <button class="btn" type="button" id="drawerClose">Close</button>
+      </div>
+      <p class="small-desc" id="drawerSub" style="margin:0"></p>
+      <pre class="drawer-pre" id="drawerPre"></pre>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

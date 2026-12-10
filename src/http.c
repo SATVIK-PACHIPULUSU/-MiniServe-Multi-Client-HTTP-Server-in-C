@@ -407,11 +407,18 @@ static void build_response_ex(http_conn_t *c, int code, const char *reason,
     if (cfg->strict_security) snprintf(server_hdr, sizeof(server_hdr), "MiniServe");
     else snprintf(server_hdr, sizeof(server_hdr), "MiniServe/%s", MINISERVE_VERSION);
 
-    char extra_hdrs[320];
+    char extra_hdrs[384];
     size_t epos = 0;
     extra_hdrs[0] = '\0';
     if (code == 405) {
         epos += (size_t)snprintf(extra_hdrs + epos, sizeof(extra_hdrs) - epos, "Allow: GET, HEAD\r\n");
+    }
+    if (!cfg->strict_security && content_type &&
+        (strncmp(content_type, "application/json", 16) == 0 ||
+         strncmp(content_type, "text/plain; version=0.0.4", 25) == 0)) {
+        epos += (size_t)snprintf(extra_hdrs + epos, sizeof(extra_hdrs) - epos,
+                                 "Access-Control-Allow-Origin: *\r\n"
+                                 "Access-Control-Allow-Private-Network: true\r\n");
     }
     if (etag && etag[0] != '\0') {
         epos += (size_t)snprintf(extra_hdrs + epos, sizeof(extra_hdrs) - epos, "ETag: %s\r\n", etag);
