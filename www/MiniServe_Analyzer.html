@@ -1,0 +1,1251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>MiniServe Network Analysis Lab</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#07101d;
+  --bg2:#0c1729;
+  --panel:#101d31;
+  --panel2:#0a1525;
+  --line:#243850;
+  --ink:#eaf3ff;
+  --muted:#9fb4cc;
+  --cyan:#4de0e8;
+  --green:#6ee7a8;
+  --red:#ff8594;
+  --amber:#ffd07b;
+  --indigo:#8ea4ff;
+  font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top right,#10233d 0%,var(--bg) 52%);color:var(--ink)}
+.wrap{max-width:1240px;margin:auto;padding:0 20px}
+a{color:var(--cyan)}
+header{border-bottom:1px solid var(--line);background:rgba(11,22,38,.94);backdrop-filter:blur(8px);padding:14px 0;position:sticky;top:0;z-index:20}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{border-radius:10px;background:linear-gradient(135deg,var(--cyan),#38bdf8);color:#06202b;font-weight:900;padding:10px 12px;letter-spacing:-.03em}
+small,.muted{color:var(--muted)}
+.brand b{font-size:17px;display:block}
+.hdr-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{border:1px solid var(--line);border-radius:999px;padding:6px 13px;color:var(--amber);font-size:12px;font-weight:600;background:var(--panel2)}
+.pill.ok{color:var(--green);border-color:#266348;background:#0f261d}
+.src-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.04em;text-transform:uppercase;border:1px solid transparent}
+.src-sim{background:rgba(77,224,232,.12);color:var(--cyan);border-color:rgba(77,224,232,.35)}
+.src-live{background:rgba(110,231,168,.12);color:var(--green);border-color:rgba(110,231,168,.35)}
+.src-bench{background:rgba(142,164,255,.14);color:var(--indigo);border-color:rgba(142,164,255,.35)}
+.legend-strip{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}
+.hero-row{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-top:18px}
+h1{font-size:clamp(25px,3.6vw,38px);letter-spacing:-.04em;margin:0 0 4px}
+h2{font-size:18px;margin:0 0 12px;letter-spacing:-.02em;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h3{font-size:14px;margin:14px 0 8px;color:#dbeafe}
+p{margin:6px 0 11px}
+button,select,input{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#182b42;color:var(--ink);border-radius:8px;padding:8px 13px;font-weight:600;transition:border-color .15s,background .15s}
+button:hover:not(:disabled){border-color:var(--cyan);background:#1e3550}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--cyan);color:#06232c;border-color:var(--cyan)}
+button.primary:hover:not(:disabled){background:#7aeaf0}
+button.active-chip{background:#153849;border-color:var(--cyan);color:var(--cyan)}
+input,select{min-width:0;width:100%;color:var(--ink);border:1px solid #38506b;background:var(--panel2);border-radius:8px;padding:8px 10px}
+input[type=checkbox]{width:auto;accent-color:var(--cyan)}
+input[type=range]{accent-color:var(--cyan);padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible,.topo-node:focus-visible,.frame:focus-visible,.event:focus-visible,tr.clickable:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+nav[role=tablist]{display:flex;overflow:auto;gap:6px;border-bottom:1px solid var(--line);margin:16px 0}
+nav[role=tablist] button{background:transparent;border:0;border-bottom:3px solid transparent;white-space:nowrap;color:var(--muted);border-radius:0;padding:10px 14px}
+nav[role=tablist] button[aria-selected=true]{border-bottom-color:var(--cyan);color:var(--cyan)}
+[hidden]{display:none!important}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:15px;min-width:0;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.two{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:15px}
+.two-eq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.metric strong{display:block;font-size:clamp(18px,2.4vw,27px);color:var(--cyan);letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric small{display:block;line-height:1.35}
+.row{display:flex;gap:9px;align-items:end;flex-wrap:wrap}
+.field{display:grid;gap:4px;flex:1;min-width:110px}
+.field label{font-size:12px;color:var(--muted);font-weight:600}
+.status{border-left:3px solid var(--cyan);background:#14283b;padding:10px 12px;margin:12px 0;color:#cbe2f4;border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+.status.warn{border-color:var(--amber);color:var(--amber);background:#262015}
+.status.ok{border-color:var(--green);color:var(--green);background:#11261e}
+
+/* Interactive Architecture Topology */
+.arch-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:10px 0}
+.topo-node{text-align:left;background:var(--panel2);border:1px solid #35506d;border-radius:11px;padding:11px 10px;color:var(--ink);display:flex;flex-direction:column;gap:4px;cursor:pointer;position:relative}
+.topo-node:hover{border-color:var(--cyan)}
+.topo-node[aria-pressed=true]{border-color:var(--cyan);background:#122d44;box-shadow:0 0 0 1px rgba(77,224,232,.4)}
+.topo-node .tag{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--cyan)}
+.topo-node b{font-size:13px;line-height:1.25}
+.topo-node small{font-size:11px;line-height:1.3}
+.node-detail{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:13px 15px;margin-top:10px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
+
+/* Viva Panel */
+.viva-panel{border-color:#2c527a;background:linear-gradient(135deg,#102138,#0c1829)}
+.viva-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.viva-box{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px}
+
+/* Simulator animated topology & frames */
+.topology{display:grid;grid-template-columns:1fr .55fr 1fr .55fr 1fr;align-items:center;gap:6px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);padding:16px 10px;margin:12px 0}
+.node{text-align:center;border:1px solid #3c5a75;background:#142840;border-radius:10px;padding:13px 6px;min-width:0}
+.node b,.node small{display:block}
+.node b{font-size:13px}
+.node i{font-style:normal;color:var(--cyan);font-size:22px}
+.wire{height:2px;background:#45617b;position:relative}
+.packet{display:none;background:var(--cyan);position:absolute;width:13px;height:13px;top:-6px;border-radius:4px}
+.topology.SEND .packet,.topology.FEC .packet,.topology.LOSS .packet,.topology.ACK .packet{display:block;animation:flow .75s infinite linear}
+.topology.FEC .packet{background:var(--amber)}
+.topology.LOSS .packet{background:var(--red);animation:drop .75s infinite linear}
+.topology.ACK .packet{background:var(--green);animation-direction:reverse}
+@keyframes flow{from{left:0}to{left:calc(100% - 13px)}}
+@keyframes drop{from{left:0}to{left:50%;opacity:0}}
+.frames{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;margin:12px 0}
+.frame{text-align:center;border:1px solid #3c5068;background:#16273d;border-radius:6px;padding:8px 0;font-size:11px;font-weight:700;cursor:pointer;color:var(--ink)}
+.frame.selected{box-shadow:0 0 0 2px #fff}
+.frame.sent{background:#18404c;color:var(--cyan)}
+.frame.lost{background:#492732;color:var(--red)}
+.frame.fec{background:#46351d;color:var(--amber)}
+.frame.acked{background:#163c34;color:var(--green)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;align-items:center}
+.events{height:215px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:6px}
+.event{display:grid;grid-template-columns:54px 50px 1fr;gap:7px;border-bottom:1px solid var(--line);padding:6px;font-size:12px;cursor:pointer;width:100%;background:transparent;border-left:0;border-right:0;border-top:0;border-radius:0;text-align:left;color:var(--ink);font-weight:400}
+.event:hover{background:#132338}
+.event b{color:var(--cyan)}
+.event.LOSS b{color:var(--red)}
+.event.FEC b{color:var(--amber)}
+.event.ACK b{color:var(--green)}
+
+.scroll{overflow:auto;max-height:360px;border:1px solid var(--line);border-radius:9px}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:12.5px}
+td,th{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+th{color:var(--muted);font-weight:700;background:#0b1728;position:sticky;top:0}
+tr.clickable{cursor:pointer}
+tr.clickable:hover{background:#15273e}
+tr.selected-row{background:#16314c}
+.bars{display:grid;gap:8px;margin:13px 0}
+.barrow{display:grid;grid-template-columns:150px minmax(0,1fr) 92px;align-items:center;gap:8px;font-size:12px}
+.track{background:var(--panel2);height:17px;border-radius:4px;overflow:hidden;border:1px solid #1b2f45}
+.fill{height:100%;background:var(--cyan);border-radius:4px}
+.fill.alt{background:var(--indigo)}
+.fill.warn{background:var(--amber)}
+.barrow b{text-align:right;font-variant-numeric:tabular-nums}
+.callout{background:#13273c;border:1px solid #33506b;border-radius:8px;padding:11px 13px;color:#c7dcf0}
+.callout.warn{background:#2b2317;color:#f6d99e;border-color:#78613a}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#081221;padding:12px;border:1px solid var(--line);border-radius:8px;max-height:240px;overflow:auto;font-size:12px;margin:8px 0}
+canvas{width:100%;height:155px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;display:block}
+footer{padding:14px 0 30px;font-size:12px;color:var(--muted)}
+@media(max-width:960px){
+  .arch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .node-detail,.viva-box,.two,.two-eq{grid-template-columns:1fr}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .wrap{padding:0 12px}
+  .arch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .frames{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .barrow{grid-template-columns:105px minmax(0,1fr) 74px}
+}
+@media(prefers-reduced-motion:reduce){.packet{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">MS</div>
+      <div>
+        <b>MiniServe</b>
+        <small>Network Analysis Lab &amp; Viva Workbench</small>
+      </div>
+    </div>
+    <div class="hdr-actions">
+      <button id="vivaToggle" type="button" aria-expanded="false">Viva Demo Mode</button>
+      <span class="pill" id="badge" role="status" aria-live="polite">Offline · simulation available</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero-row">
+    <div>
+      <h1>Understand every request.</h1>
+      <p class="muted">Simulate reliable UDP, inspect live C11 instrumented events, and evaluate measured kernel &amp; loopback benchmarks.</p>
+    </div>
+    <div class="legend-strip" aria-label="Data provenance legend">
+      <span class="src-badge src-sim">Simulation</span>
+      <span class="src-badge src-live">Live C11 Telemetry</span>
+      <span class="src-badge src-bench">Measured Benchmarks</span>
+    </div>
+  </div>
+
+  <!-- Viva Demonstration Walkthrough Drawer -->
+  <section id="vivaPanel" class="panel viva-panel" hidden aria-label="Viva demonstration mode">
+    <h2>
+      <span>Viva Architecture Walkthrough</span>
+      <span class="src-badge src-live">Guided Demo</span>
+    </h2>
+    <div class="viva-steps" id="vivaSteps" role="group" aria-label="Viva walkthrough steps"></div>
+    <div class="viva-box">
+      <div>
+        <h3 id="vivaTitle" style="margin-top:0"></h3>
+        <p id="vivaSummary"></p>
+        <div class="row" style="margin-top:10px">
+          <button id="vivaPrev" type="button">Previous</button>
+          <button id="vivaNext" type="button" class="primary">Next Step</button>
+          <button id="vivaRun" type="button">Open / Run Live Demo</button>
+        </div>
+      </div>
+      <div class="callout">
+        <strong>Likely Examiner Q&amp;A</strong>
+        <p id="vivaQa" style="margin:6px 0 0;font-size:13px"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Selectable Network Topology -->
+  <section class="panel" aria-label="Interactive MiniServe network topology">
+    <h2>
+      <span>Interactive System Topology <small class="muted">(select any node to inspect C11 implementation &amp; live telemetry)</small></span>
+      <span class="src-badge src-live" id="topoBadge">Architecture Spec</span>
+    </h2>
+    <div class="arch-grid" id="archNodes" role="group" aria-label="Selectable network nodes"></div>
+    <div class="node-detail" id="nodeDetail" aria-live="polite"></div>
+  </section>
+
+  <nav role="tablist" aria-label="Analysis views">
+    <button role="tab" id="tab-sim" data-tab="sim" aria-selected="true" aria-controls="sim">Packet simulator</button>
+    <button role="tab" id="tab-live" data-tab="live" aria-selected="false" aria-controls="live">Live analyzer</button>
+    <button role="tab" id="tab-bench" data-tab="bench" aria-selected="false" aria-controls="bench">Benchmarks</button>
+    <button role="tab" id="tab-diag" data-tab="diag" aria-selected="false" aria-controls="diag">Diagnostics</button>
+  </nav>
+
+  <!-- TAB 1: PACKET SIMULATOR -->
+  <section id="sim" role="tabpanel" aria-labelledby="tab-sim">
+    <div class="two">
+      <div class="panel">
+        <h2><span>Reliable UDP simulation</span><span class="src-badge src-sim">Educational Model</span></h2>
+        <div class="row">
+          <div class="field"><label for="mode">Protocol</label><select id="mode"><option value="stopwait">Stop-and-wait</option><option value="sr-arq">Selective Repeat</option><option value="hybrid-fec" selected>Hybrid XOR-FEC</option></select></div>
+          <div class="field"><label for="loss">Loss: <span id="lossLabel">20%</span></label><input type="range" id="loss" min="0" max="60" step="5" value="20"></div>
+          <div class="field"><label for="delay">One-way delay (ms)</label><input type="number" id="delay" min="1" max="200" value="20"></div>
+          <div class="field"><label for="seed">Seed</label><input type="number" id="seed" min="1" max="2147483647" value="42"></div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="primary" id="play" type="button">Play</button>
+          <button id="step" type="button">Step</button>
+          <button id="finish" type="button">Run all</button>
+          <button id="reset" type="button">Reset</button>
+          <button id="exportSim" type="button">Export events</button>
+        </div>
+        <div class="topology" id="topology" aria-label="Sender through network to receiver">
+          <div class="node"><i>&#9635;</i><b>Sender</b><small>Data / retry</small></div>
+          <div class="wire"><i class="packet"></i></div>
+          <div class="node"><i>&#9671;</i><b>Network</b><small>Delay / loss</small></div>
+          <div class="wire"><i class="packet"></i></div>
+          <div class="node"><i>&#9636;</i><b>Receiver</b><small>ACK / repair</small></div>
+        </div>
+        <div id="simStatus" class="status" role="status" aria-live="polite"></div>
+        <div class="frames" id="frames" role="group" aria-label="Simulated frames 1 to 24"></div>
+        <div class="legend">
+          <span style="color:var(--cyan)">&#9632; Sent</span>
+          <span style="color:var(--red)">&#9632; Lost</span>
+          <span style="color:var(--amber)">&#9632; FEC Repaired</span>
+          <span style="color:var(--green)">&#9632; ACK</span>
+          <small class="muted">Click any frame or event to inspect wire headers.</small>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2><span>Simulation results &amp; timeline</span><span class="src-badge src-sim">Model</span></h2>
+        <div class="grid" id="simCards" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
+        <h3>Event timeline</h3>
+        <div id="events" class="events" aria-label="Simulation event timeline"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="pktInspector">
+      <h2><span>Packet-level inspector &amp; protocol explanation</span><span class="src-badge src-sim">Wire Spec (include/rudp.h)</span></h2>
+      <div class="two-eq" id="pktDetail"></div>
+    </div>
+
+    <div class="panel">
+      <h2><span>Protocol comparison (24 frames, shared seeded loss)</span><span class="src-badge src-sim">Model</span></h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Protocol</th><th>Delivered</th><th>Retries</th><th>Parity frames</th><th>0-RTT repairs</th><th>Loss overhead</th><th>Model time</th></tr></thead>
+          <tbody id="compare"></tbody>
+        </table>
+      </div>
+      <p class="muted"><small>Educational model: 24 frames, identical seeded data loss per frame/attempt, W=1 or W=8, parity per K=4 block, ideal ACKs and max 8 attempts. Not a live packet capture or MiniServe's exact adaptive RFC 6298 timer.</small></p>
+    </div>
+
+    <div class="panel">
+      <h2><span>XOR parity recovery worksheet</span><span class="src-badge src-sim">Interactive Math</span></h2>
+      <p class="muted">Enter four byte values and choose one lost frame. The receiver reconstructs it by XORing the parity byte with the three surviving bytes.</p>
+      <div class="row">
+        <div class="field"><label for="byte0">Frame 1</label><input id="byte0" type="number" min="0" max="255" value="42"></div>
+        <div class="field"><label for="byte1">Frame 2</label><input id="byte1" type="number" min="0" max="255" value="91"></div>
+        <div class="field"><label for="byte2">Frame 3</label><input id="byte2" type="number" min="0" max="255" value="173"></div>
+        <div class="field"><label for="byte3">Frame 4</label><input id="byte3" type="number" min="0" max="255" value="7"></div>
+        <div class="field"><label for="lostByte">Missing frame</label><select id="lostByte"><option value="0">Frame 1</option><option value="1" selected>Frame 2</option><option value="2">Frame 3</option><option value="3">Frame 4</option></select></div>
+      </div>
+      <div class="grid" style="margin-top:14px" id="xorCards"></div>
+      <pre id="xorCalculation"></pre>
+      <small class="muted">One XOR parity byte recovers any single missing byte in a K=4 group; two simultaneous losses in one group require Selective Repeat ARQ.</small>
+    </div>
+  </section>
+
+  <!-- TAB 2: LIVE ANALYZER -->
+  <section id="live" role="tabpanel" aria-labelledby="tab-live" hidden>
+    <div class="panel">
+      <h2><span>Connect to MiniServe C11 server</span><span class="src-badge src-live">Live C11</span></h2>
+      <div class="row">
+        <div class="field"><label for="base">Server origin</label><input id="base" placeholder="http://127.0.0.1:8080"></div>
+        <button class="primary" id="connect" type="button">Connect</button>
+        <button id="disconnect" type="button">Disconnect</button>
+      </div>
+      <div id="liveStatus" class="status" role="status" aria-live="polite"></div>
+    </div>
+
+    <div class="panel">
+      <h2><span>Live HTTP throughput &amp; server latency</span><span class="src-badge src-live">/api/status</span></h2>
+      <div class="grid" id="liveCards" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+      <div class="two-eq" style="margin-top:14px">
+        <div>
+          <h3>Sampled throughput (req/s cyan · KB/s green)</h3>
+          <canvas id="trend" role="img" aria-label="Live HTTP request rate and byte throughput chart"></canvas>
+        </div>
+        <div>
+          <h3>Live server latency (Avg ms amber · P95 bound ms indigo)</h3>
+          <canvas id="latTrend" role="img" aria-label="Live server average and P95 latency chart"></canvas>
+        </div>
+      </div>
+      <small class="muted">Samples appear after two readings (2.5 s polling). Includes analyzer requests transparently.</small>
+      <div id="config" class="status"></div>
+    </div>
+
+    <div class="two">
+      <div class="panel">
+        <h2><span>Cache, DNS, security &amp; RUDP counters</span><span class="src-badge src-live">Live Counters</span></h2>
+        <div class="grid" id="details" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
+      </div>
+      <div class="panel">
+        <h2><span>HTTP response counters &amp; latency histogram</span><span class="src-badge src-live">Server Aggregates</span></h2>
+        <div class="bars" id="statusBars"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="eventTracePanel">
+      <h2><span>Actual server request &amp; response visualizer</span><span class="src-badge src-live">Instrumented /api/events</span></h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <div class="row" id="traceFilters" role="group" aria-label="Filter server events">
+          <button type="button" class="active-chip" data-kind="ALL">All</button>
+          <button type="button" data-kind="HTTP">HTTP</button>
+          <button type="button" data-kind="DNS">DNS</button>
+          <button type="button" data-kind="RUDP">RUDP</button>
+          <button type="button" data-kind="SECURITY">Security</button>
+        </div>
+        <div class="row" style="align-items:center">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><input type="checkbox" id="hidePolls" checked> Hide /api/status polls</label>
+          <button id="exportEvents" type="button" disabled>Export events JSON</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Seq</th><th>Time (+ms)</th><th>Kind</th><th>Method &amp; Target</th><th>Status</th><th>Hit</th><th>Latency</th><th>Bytes</th><th>Detail</th></tr></thead>
+          <tbody id="traceBody"><tr><td colspan="9">Connect to a live MiniServe instance to view instrumented server events.</td></tr></tbody>
+        </table>
+      </div>
+      <div id="traceInspector" class="callout" style="margin-top:10px">Select any instrumented server event row above to inspect its exact C11 request/response path.</div>
+    </div>
+
+    <div class="panel" id="rudpTracePanel">
+      <h2><span>Real C11 RUDP socket wire trace</span><span class="src-badge src-live">Live /api/rudp/trace</span></h2>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <small class="muted">Captures real UDP socket frames from <code>src/rudp.c</code> (TX, RX, DROP, FEC_REC, FAST_RTX) — never fabricated.</small>
+        <div class="row">
+          <button id="refreshRudpTrace" type="button" disabled>Refresh wire trace</button>
+          <button id="exportBundle" type="button" disabled>Export diagnostic bundle</button>
+        </div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Seq</th><th>Time (µs)</th><th>Direction</th><th>Type</th><th>Pkt Seq</th><th>FEC Group (Idx)</th><th>Attempt</th><th>Bytes</th></tr></thead>
+          <tbody id="rudpTraceBody"><tr><td colspan="8">Connect and run a live RUDP trial on Diagnostics to populate socket trace frames.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2><span>Raw status JSON</span><span class="src-badge src-live">/api/status</span></h2>
+      <button id="exportLive" type="button" disabled>Export status JSON</button>
+      <pre id="raw"></pre>
+    </div>
+  </section>
+
+  <!-- TAB 3: BENCHMARKS -->
+  <section id="bench" role="tabpanel" aria-labelledby="tab-bench" hidden>
+    <div class="panel">
+      <h2><span>Measured project results</span><span class="src-badge src-bench">Recorded Dec 28–30, 2026</span></h2>
+      <p class="muted">HTTP cases measured with <code>wrk</code> (5 s each on loopback); transport cases measured with real Linux <code>tc netem</code> inside an isolated network namespace.</p>
+      <div class="row">
+        <div class="field">
+          <label for="benchSelect">Experiment</label>
+          <select id="benchSelect">
+            <option value="idle">Idle connection scaling (poll vs epoll)</option>
+            <option value="workers">Worker scaling (-w 1, 2, 4)</option>
+            <option value="keep">Keep-Alive vs Connection: close</option>
+            <option value="cache">RAM cache vs sendfile streaming</option>
+            <option value="udp">Netem completion time (4 profiles)</option>
+            <option value="udp_retrans">Netem retransmissions &amp; 0-RTT FEC recoveries</option>
+          </select>
+        </div>
+        <button id="exportBench" type="button">Export raw measurements</button>
+      </div>
+      <div id="benchBars" class="bars"></div>
+      <p id="benchNote" class="callout"></p>
+    </div>
+
+    <div class="panel">
+      <h2><span>Netem retransmission &amp; packet-loss analysis (36 valid trials)</span><span class="src-badge src-bench">tc netem</span></h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Netem Profile</th><th>Mode</th><th>Delivered</th><th>Mean Time</th><th>Mean Retrans</th><th>Mean 0-RTT FEC</th><th>Mean SRTT</th><th>Mean Kbps</th></tr></thead>
+          <tbody id="netemTable"></tbody>
+        </table>
+      </div>
+      <p class="callout" style="margin-top:12px">
+        <strong>Root-Cause Fix Verified (Dec 30, 2026):</strong> Fixing Karn's RTT sampling (<code>first_send_us</code>) in <code>src/rudp.c</code> reduced <code>delay_20ms</code> spurious retransmissions in <code>sr-arq</code>/<code>hybrid-fec</code> from 60 to 8 and restored true 40.7 ms SRTT; fixing <code>gemodel 10% 50% 90% 0%</code> in <code>scripts/netem_bench.sh</code> restored genuine 15% Markov burst loss with real 0-RTT FEC recoveries.
+      </p>
+    </div>
+
+    <div class="panel">
+      <h2><span>Verification evidence summary</span><span class="src-badge src-bench">Reproducible Logs</span></h2>
+      <div class="grid">
+        <div class="metric"><small>HTTP wrk cases</small><strong>23</strong><small>Zero socket/HTTP errors</small></div>
+        <div class="metric"><small>Peak measured rate</small><strong>50,858</strong><small>req/s · project cache</small></div>
+        <div class="metric"><small>IP quota isolation</small><strong>50/50</strong><small>HTTP 200 during 800 idle peer conns</small></div>
+        <div class="metric"><small>Netem delivery</small><strong>2,160/2,160</strong><small>36 valid trials (4 profiles &times; 3 modes &times; 3)</small></div>
+      </div>
+      <small class="muted">Sources: <code>benchmarks/review3-20261228-060530/http.json</code>, <code>quota.json</code>, and <code>benchmarks/netem.1vVQjj/results.json</code>.</small>
+    </div>
+  </section>
+
+  <!-- TAB 4: DIAGNOSTICS -->
+  <section id="diag" role="tabpanel" aria-labelledby="tab-diag" hidden>
+    <div class="two">
+      <div class="panel">
+        <h2><span>HTTP &amp; DNS inspector</span><span class="src-badge src-live">Live Probes</span></h2>
+        <div class="row">
+          <div class="field" style="max-width:110px"><label for="method">Method</label><select id="method"><option>GET</option><option>HEAD</option><option>OPTIONS</option></select></div>
+          <div class="field"><label for="path">Path</label><select id="path"><option>/sample.txt</option><option>/api/status</option><option>/api/events</option><option>/api/rudp/trace</option><option>/metrics</option><option>/__miniserve_lab_missing__</option></select></div>
+          <div class="field" style="max-width:185px"><label for="rangeHdr">Range header (opt.)</label><input id="rangeHdr" placeholder="e.g. bytes=0-63" maxlength="48"></div>
+          <button id="http" type="button" disabled>Send</button>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <div class="field"><label for="host">DNS hostname</label><input id="host" value="localhost" maxlength="253"></div>
+          <div class="field" style="max-width:170px"><label for="resolver">UDP resolver IP (opt.)</label><input id="resolver" placeholder="e.g. 127.0.0.1:5353" maxlength="64"></div>
+          <label style="display:flex;align-items:center;gap:6px;padding-bottom:8px;font-size:12px;color:var(--muted)"><input type="checkbox" id="outage"> Simulate outage (RFC 8767 stale)</label>
+          <button id="dns" type="button" disabled>Resolve</button>
+        </div>
+        <pre id="httpOut">Connect on the Live analyzer tab.</pre>
+      </div>
+
+      <div class="panel">
+        <h2><span>Real RUDP trial &amp; loss analysis</span><span class="src-badge src-live">Live UDP Socket</span></h2>
+        <div class="field"><label for="realMode">Protocol</label><select id="realMode"><option value="stopwait">Stop-and-wait</option><option value="sr-arq">Selective Repeat</option><option value="hybrid-fec" selected>Hybrid XOR-FEC</option></select></div>
+        <div class="row" style="margin:12px 0">
+          <div class="field"><label for="count">Messages (1–100)</label><input type="number" id="count" min="1" max="100" value="24"></div>
+          <div class="field"><label for="realLoss">Simulated loss (%)</label><input type="number" id="realLoss" min="0" max="60" value="20"></div>
+        </div>
+        <div class="row">
+          <button class="primary" id="rudp" type="button" disabled>Start trial</button>
+          <button id="rudpRead" type="button" disabled>Read counters</button>
+        </div>
+        <pre id="rudpOut">Connect on the Live analyzer tab.</pre>
+        <small class="muted">Runs the real asynchronous C server UDP burst against <code>127.0.0.1:udp_port</code>. Counters reflect aggregate server activity.</small>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2><span>Live endpoint smoke checks</span><span class="src-badge src-live">Browser Verification</span></h2>
+      <button id="smoke" type="button" disabled>Run checks</button>
+      <div class="scroll" style="margin-top:10px">
+        <table>
+          <thead><tr><th>Check</th><th>Expected</th><th>Observed</th><th>Result</th></tr></thead>
+          <tbody id="checks"><tr><td colspan="4">No checks run.</td></tr></tbody>
+        </table>
+      </div>
+      <small class="muted">Browser checks supplement <code>tests/test_suite.py</code>, <code>tests/review3.py</code>, and <code>tests/analyzer_integration.py</code>.</small>
+    </div>
+  </section>
+
+  <footer>MiniServe · Computer Networks &amp; Network Programming (25CS2208E) · KL University Hyderabad</footer>
+</main>
+
+<script id="measured" type="application/json">{"http":[{"case":"poll-0","requests_per_second":47604.12,"idle":0,"clients":50,"flags":["-m","poll"],"close":false,"errors":false},{"case":"poll-100","requests_per_second":48874.55,"idle":100,"clients":50,"flags":["-m","poll"],"close":false,"errors":false},{"case":"poll-300","requests_per_second":46385.19,"idle":300,"clients":50,"flags":["-m","poll"],"close":false,"errors":false},{"case":"poll-600","requests_per_second":42422.93,"idle":600,"clients":50,"flags":["-m","poll"],"close":false,"errors":false},{"case":"poll-900","requests_per_second":43679.71,"idle":900,"clients":50,"flags":["-m","poll"],"close":false,"errors":false},{"case":"epoll-0","requests_per_second":49330.3,"idle":0,"clients":50,"flags":["-m","epoll"],"close":false,"errors":false},{"case":"epoll-100","requests_per_second":47972.01,"idle":100,"clients":50,"flags":["-m","epoll"],"close":false,"errors":false},{"case":"epoll-300","requests_per_second":47377.82,"idle":300,"clients":50,"flags":["-m","epoll"],"close":false,"errors":false},{"case":"epoll-600","requests_per_second":46047.81,"idle":600,"clients":50,"flags":["-m","epoll"],"close":false,"errors":false},{"case":"epoll-900","requests_per_second":40716.05,"idle":900,"clients":50,"flags":["-m","epoll"],"close":false,"errors":false},{"case":"workers-1","requests_per_second":44424.22,"idle":0,"clients":50,"flags":["-w","1"],"close":false,"errors":false},{"case":"workers-2","requests_per_second":44158.6,"idle":0,"clients":50,"flags":["-w","2"],"close":false,"errors":false},{"case":"workers-4","requests_per_second":43971.32,"idle":0,"clients":50,"flags":["-w","4"],"close":false,"errors":false},{"case":"close-False-10","requests_per_second":42213.08,"idle":0,"clients":10,"flags":[],"close":false,"errors":false},{"case":"close-True-10","requests_per_second":17640.58,"idle":0,"clients":10,"flags":[],"close":true,"errors":false},{"case":"close-False-50","requests_per_second":41838.37,"idle":0,"clients":50,"flags":[],"close":false,"errors":false},{"case":"close-True-50","requests_per_second":22458.51,"idle":0,"clients":50,"flags":[],"close":true,"errors":false},{"case":"close-False-100","requests_per_second":47857.94,"idle":0,"clients":100,"flags":[],"close":false,"errors":false},{"case":"close-True-100","requests_per_second":16382.9,"idle":0,"clients":100,"flags":[],"close":true,"errors":false},{"case":"project-cache","requests_per_second":50858.03,"idle":0,"clients":50,"flags":[],"close":false,"errors":false},{"case":"project-stream","requests_per_second":157.06,"idle":0,"clients":50,"flags":["--no-cache"],"close":false,"errors":false},{"case":"native-cache","requests_per_second":29067.43,"idle":0,"clients":50,"flags":[],"close":false,"errors":false},{"case":"native-stream","requests_per_second":16493.59,"idle":0,"clients":50,"flags":["--no-cache"],"close":false,"errors":false}],"udp":[{"profile":"delay_20ms","trial":1,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":1,"dup_acks":1,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.826,"rto_ms":45.826,"elapsed_ms":2437.426,"throughput_kbps":7.06},{"profile":"delay_20ms","trial":2,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":1,"dup_acks":1,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.646,"rto_ms":45.646,"elapsed_ms":2445.04,"throughput_kbps":7.04},{"profile":"delay_20ms","trial":3,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":1,"dup_acks":1,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.968,"rto_ms":45.968,"elapsed_ms":2448.027,"throughput_kbps":7.03},{"profile":"delay_20ms","trial":1,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.748,"rto_ms":45.748,"elapsed_ms":327.378,"throughput_kbps":49.63},{"profile":"delay_20ms","trial":2,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.834,"rto_ms":45.834,"elapsed_ms":326.926,"throughput_kbps":49.7},{"profile":"delay_20ms","trial":3,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.735,"rto_ms":45.735,"elapsed_ms":326.044,"throughput_kbps":49.83},{"profile":"delay_20ms","trial":1,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":15,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.605,"rto_ms":45.605,"elapsed_ms":325.146,"throughput_kbps":55.88},{"profile":"delay_20ms","trial":2,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":15,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":41.211,"rto_ms":46.211,"elapsed_ms":326.956,"throughput_kbps":55.57},{"profile":"delay_20ms","trial":3,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":15,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.734,"rto_ms":45.734,"elapsed_ms":325.354,"throughput_kbps":55.84},{"profile":"jitter_20ms_5ms","trial":1,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":1,"dup_acks":1,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":39.008,"rto_ms":70.897,"elapsed_ms":2444.292,"throughput_kbps":7.04},{"profile":"jitter_20ms_5ms","trial":2,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":1,"dup_acks":1,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":39.496,"rto_ms":67.163,"elapsed_ms":2477.432,"throughput_kbps":6.95},{"profile":"jitter_20ms_5ms","trial":3,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":1,"dup_acks":1,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":40.247,"rto_ms":59.977,"elapsed_ms":2403.525,"throughput_kbps":7.16},{"profile":"jitter_20ms_5ms","trial":1,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":9,"dup_acks":9,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":41.048,"rto_ms":63.339,"elapsed_ms":361.444,"throughput_kbps":44.95},{"profile":"jitter_20ms_5ms","trial":2,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":42.57,"rto_ms":60.018,"elapsed_ms":363.962,"throughput_kbps":44.64},{"profile":"jitter_20ms_5ms","trial":3,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":8,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":43.608,"rto_ms":77.023,"elapsed_ms":337.151,"throughput_kbps":48.19},{"profile":"jitter_20ms_5ms","trial":1,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":20,"fec_packets_sent":15,"fec_recoveries":11,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":37.391,"rto_ms":50.306,"elapsed_ms":322.792,"throughput_kbps":56.28},{"profile":"jitter_20ms_5ms","trial":2,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":8,"dup_acks":19,"fec_packets_sent":15,"fec_recoveries":6,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":41.031,"rto_ms":64.508,"elapsed_ms":347.279,"throughput_kbps":52.32},{"profile":"jitter_20ms_5ms","trial":3,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":7,"dup_acks":16,"fec_packets_sent":15,"fec_recoveries":6,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":41.343,"rto_ms":69.608,"elapsed_ms":356.951,"throughput_kbps":50.9},{"profile":"reorder_25pct","trial":1,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":19.346,"rto_ms":28.664,"elapsed_ms":1124.756,"throughput_kbps":15.3},{"profile":"reorder_25pct","trial":2,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":20.33,"rto_ms":25.33,"elapsed_ms":1235.885,"throughput_kbps":13.92},{"profile":"reorder_25pct","trial":3,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":19.813,"rto_ms":26.167,"elapsed_ms":1147.209,"throughput_kbps":15.0},{"profile":"reorder_25pct","trial":1,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":19.722,"rto_ms":26.572,"elapsed_ms":164.924,"throughput_kbps":98.52},{"profile":"reorder_25pct","trial":2,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":20.557,"rto_ms":25.557,"elapsed_ms":166.385,"throughput_kbps":97.65},{"profile":"reorder_25pct","trial":3,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":20.291,"rto_ms":25.291,"elapsed_ms":165.914,"throughput_kbps":97.93},{"profile":"reorder_25pct","trial":1,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":0,"fec_packets_sent":15,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":20.551,"rto_ms":25.551,"elapsed_ms":165.24,"throughput_kbps":109.95},{"profile":"reorder_25pct","trial":2,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":2,"fec_packets_sent":15,"fec_recoveries":2,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":19.715,"rto_ms":25.847,"elapsed_ms":165.129,"throughput_kbps":110.02},{"profile":"reorder_25pct","trial":3,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":0,"dup_acks":1,"fec_packets_sent":15,"fec_recoveries":1,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":19.32,"rto_ms":29.276,"elapsed_ms":165.252,"throughput_kbps":109.94},{"profile":"burst_loss_15pct","trial":1,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":13,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.261,"rto_ms":10.0,"elapsed_ms":197.708,"throughput_kbps":87.04},{"profile":"burst_loss_15pct","trial":2,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":19,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.276,"rto_ms":10.0,"elapsed_ms":799.797,"throughput_kbps":21.52},{"profile":"burst_loss_15pct","trial":3,"mode":"stopwait","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":23,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.119,"rto_ms":10.0,"elapsed_ms":1169.44,"throughput_kbps":14.71},{"profile":"burst_loss_15pct","trial":1,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":24,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.123,"rto_ms":10.0,"elapsed_ms":129.996,"throughput_kbps":124.99},{"profile":"burst_loss_15pct","trial":2,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":25,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.105,"rto_ms":10.0,"elapsed_ms":398.766,"throughput_kbps":40.75},{"profile":"burst_loss_15pct","trial":3,"mode":"sr-arq","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":24,"dup_acks":0,"fec_packets_sent":0,"fec_recoveries":0,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.103,"rto_ms":10.0,"elapsed_ms":279.269,"throughput_kbps":58.18},{"profile":"burst_loss_15pct","trial":1,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":25,"dup_acks":1,"fec_packets_sent":15,"fec_recoveries":4,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.11,"rto_ms":10.0,"elapsed_ms":4488.612,"throughput_kbps":4.05},{"profile":"burst_loss_15pct","trial":2,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":30,"dup_acks":1,"fec_packets_sent":15,"fec_recoveries":4,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.138,"rto_ms":10.0,"elapsed_ms":249.055,"throughput_kbps":72.95},{"profile":"burst_loss_15pct","trial":3,"mode":"hybrid-fec","count":60,"loss_pct":0,"delivered":60,"simulated_drops":0,"retransmissions":26,"dup_acks":0,"fec_packets_sent":15,"fec_recoveries":3,"failed":0,"recovery_rate_pct":100.0,"srtt_ms":0.131,"rto_ms":10.0,"elapsed_ms":173.024,"throughput_kbps":105.0}],"quota":{"attempted_idle":800,"legitimate_status":[200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200,200]}}</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const measured = JSON.parse($("measured").textContent);
+const fmt = (v, d = 0) => Number.isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: d }) : "—";
+const modes = { stopwait: "Stop-and-wait", "sr-arq": "Selective Repeat", "hybrid-fec": "Hybrid XOR-FEC" };
+
+function clamp(v, min, max, fallback) {
+  v = Number(v);
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+}
+function element(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = String(text);
+  return e;
+}
+function replace(id, children) { $(id).replaceChildren(...children); }
+function metric(label, value, sub = "") {
+  const e = element("div", "metric");
+  e.append(element("small", "", label), element("strong", "", value), element("small", "", sub));
+  return e;
+}
+function bar(label, value, max, unit = "", cls = "") {
+  const row = element("div", "barrow"), track = element("div", "track"), fill = element("div", "fill " + cls);
+  fill.style.width = Math.max(0, Math.min(100, value / Math.max(max, 1e-9) * 100)) + "%";
+  track.append(fill);
+  row.append(element("span", "", label), track, element("b", "", fmt(value, 2) + unit));
+  return row;
+}
+function download(name, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ---------------- TABS WITH KEYBOARD NAVIGATION ---------------- */
+const tabs = [...document.querySelectorAll("[data-tab]")];
+function switchTab(name) {
+  for (const b of tabs) {
+    const active = b.dataset.tab === name;
+    b.setAttribute("aria-selected", String(active));
+    $(b.dataset.tab).hidden = !active;
+  }
+  if (name !== "sim") stop();
+  if (name === "live") { plot(); plotLatency(); }
+}
+tabs.forEach((b, i) => {
+  b.onclick = () => switchTab(b.dataset.tab);
+  b.onkeydown = ev => {
+    if (ev.key === "ArrowRight") { ev.preventDefault(); tabs[(i + 1) % tabs.length].focus(); tabs[(i + 1) % tabs.length].click(); }
+    if (ev.key === "ArrowLeft") { ev.preventDefault(); tabs[(i - 1 + tabs.length) % tabs.length].focus(); tabs[(i - 1 + tabs.length) % tabs.length].click(); }
+  };
+});
+
+/* ---------------- INTERACTIVE TOPOLOGY NODES ---------------- */
+const TOPO_NODES = [
+  {
+    id: "client", tag: "Client / Load", title: "Browser & wrk Clients", sub: "TCP Keep-Alive · UDP Burst",
+    file: "tests/review3_bench.py · www/MiniServe_Analyzer.html",
+    desc: "Sends HTTP/1.1 Keep-Alive or Connection: close requests over IPv4 TCP and RUDP bursts over UDP. Keep-Alive reuse improved 100-client throughput by 2.92x (47,858 vs 16,383 req/s).",
+    liveMetrics: d => [["Active Conns", fmt(d.active_conns)], ["Keep-Alive Reuses", fmt(d.keepalive_reuses)], ["Total TCP Conns", fmt(d.total_tcp_conns)], ["Rejected (429/503)", fmt(d.rejected_conns)]]
+  },
+  {
+    id: "channel", tag: "Network / Netem", title: "Loopback & tc netem", sub: "Delay · Jitter · Reorder · Burst",
+    file: "scripts/netem_bench.sh (unshare -r -n)",
+    desc: "Linux kernel traffic control (tc netem) injects reproducible 20 ms delay, normal jitter, 25% packet reordering, and 15% Markov burst loss (gemodel 10% 50% 90% 0%) on loopback lo.",
+    liveMetrics: d => [["Simulated Drops", fmt(d.rudp?.simulated_drops)], ["Last SRTT", fmt(d.rudp?.srtt_ms, 3) + " ms"], ["Last RTO", fmt(d.rudp?.rto_ms, 3) + " ms"], ["HTTP / UDP Ports", d.http_port + " / " + d.udp_port]]
+  },
+  {
+    id: "edge", tag: "Event Loop + Sec", title: "epoll / poll & Dual-Stack", sub: "IPv6/v4 · CWE-22/444 · 429",
+    file: "src/server_epoll.c · src/http.c",
+    desc: "Switches at runtime between O(1) epoll and O(N) poll over AF_INET6 dual-stack (IPv6+IPv4) listeners with SO_REUSEPORT. Enforces CWE-22/444, Slowloris 408, token-bucket 429 with X-RateLimit-* headers, X-Request-ID, and RFC 7807 API errors.",
+    liveMetrics: d => [["Backend / Stack", (d.io_backend || "?") + " · " + (d.dual_stack ? "IPv6/v4" : "IPv4")], ["CWE-22 / 444 / 429", fmt((d.security?.cwe22_blocks || 0) + (d.security?.cwe444_smuggling_blocks || 0)) + " / " + fmt(d.security?.rate_limits_429)], ["Slowloris 408", fmt(d.security?.slowloris_408)], ["Adaptive KA", fmt(d.effective_ka_ms) + " ms"]]
+  },
+  {
+    id: "cache", tag: "Cache & Range I/O", title: "RAM Cache & 206 sendfile", sub: "ETag/IMS · Range 206 · CORS",
+    file: "src/http.c · src/server_epoll.c",
+    desc: "16-slot LRU/mtime RAM cache (5 s TTL) serves GET/HEAD/OPTIONS(204), ETag & If-Modified-Since (304), and HTTP Byte-Range (206 Partial Content / 416). Disk ranges and >64 KiB assets stream zero-copy via sendfile(fd, &offset).",
+    liveMetrics: d => {
+      const c = d.static_cache || {}, den = (c.hits || 0) + (c.misses || 0);
+      return [["Cache / Autoindex", (d.cache_enabled ? "On" : "Off") + " / " + (d.autoindex ? "On" : "Off")], ["Hit Ratio / 206", (den ? fmt(c.hits / den * 100, 1) + "%" : "—") + " · " + fmt(d.status_codes?.["206"])], ["Cache Hits / Misses", fmt(c.hits) + " / " + fmt(c.misses)], ["writev() Calls", fmt(d.writev_calls)]];
+    }
+  },
+  {
+    id: "dns", tag: "Async + Wire DNS", title: "eventfd + RFC 1035 UDP", sub: "A/AAAA Wire · Neg + Stale",
+    file: "src/dns.c · include/dns.h",
+    desc: "2-thread pthread pool offloads getaddrinfo() via eventfd and supports a zero-dependency RFC 1035 UDP DNS wire encoder/decoder (?resolver=ip) for A & AAAA records. Caches failures for 5 s and serves stale records up to 300 s.",
+    liveMetrics: d => [["DNS Queries", fmt(d.dns?.queries)], ["Fresh / Stale Hits", fmt(d.dns?.hits) + " / " + fmt(d.dns?.stale_hits)], ["Neg Hits / Errors", fmt(d.dns?.neg_hits) + " / " + fmt(d.dns?.errors)], ["Async Offloads", fmt(d.dns?.async_offloads)]]
+  },
+  {
+    id: "rudp", tag: "UDP + XOR-FEC", title: "Hybrid RUDP Engine", sub: "K=4 Parity · 3-DupACK RTX",
+    file: "src/rudp.c · include/rudp.h",
+    desc: "Supports Stop-Wait, Selective Repeat ARQ, and Hybrid XOR-FEC (K=4) with RFC 5681 3-DupACK Fast Retransmit, FNV-1a checksums, RFC 1982 wraparound, Karn-safe RTT/RTO, and live /api/rudp/trace socket packet capture.",
+    liveMetrics: d => [["RUDP RX / ACKs", fmt(d.rudp?.server_rx) + " / " + fmt(d.rudp?.server_acks)], ["Retrans / Fast-RTX", fmt(d.rudp?.retransmissions) + " / " + fmt(d.rudp?.fast_retransmits)], ["0-RTT FEC Repairs", fmt(d.rudp?.fec_recoveries)], ["Recovery Rate", fmt(d.rudp?.recovery_rate_pct, 1) + "%"]]
+  }
+];
+let selectedNodeId = "edge";
+function renderTopology() {
+  replace("archNodes", TOPO_NODES.map(n => {
+    const b = element("button", "topo-node");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(n.id === selectedNodeId));
+    b.append(element("span", "tag", n.tag), element("b", "", n.title), element("small", "muted", n.sub));
+    b.onclick = () => { selectedNodeId = n.id; renderTopology(); };
+    return b;
+  }));
+  const node = TOPO_NODES.find(x => x.id === selectedNodeId) || TOPO_NODES[0];
+  const left = element("div");
+  left.append(
+    element("h3", "", node.title + " (" + node.file + ")"),
+    element("p", "", node.desc)
+  );
+  const right = element("div", "grid");
+  right.style.gridTemplateColumns = "repeat(2,minmax(0,1fr))";
+  if (latest && connected) {
+    $("topoBadge").textContent = "Live Telemetry Attached";
+    $("topoBadge").className = "src-badge src-live";
+    for (const [k, v] of node.liveMetrics(latest.data)) right.append(metric(k, v));
+  } else {
+    $("topoBadge").textContent = "Architecture Spec (Offline)";
+    $("topoBadge").className = "src-badge src-sim";
+    right.append(
+      metric("Source Module", node.file.split("·")[0].trim()),
+      metric("Live Status", "Offline", "Connect on Live tab")
+    );
+  }
+  replace("nodeDetail", [left, right]);
+}
+
+/* ---------------- VIVA DEMONSTRATION MODE ---------------- */
+const VIVA_STEPS = [
+  {
+    label: "1. Event Loop",
+    title: "Step 1: Single-Process epoll/poll & SO_REUSEPORT Workers",
+    summary: "MiniServe runs a non-blocking HTTP/1.1 + UDP event loop supporting both Linux epoll (O(1)) and POSIX poll (O(N)), plus fork()-based SO_REUSEPORT multi-worker scaling over lock-free MAP_SHARED atomics.",
+    qa: "Q: Why does poll beat epoll in some short 900-idle loops? A: For <=1,000 FDs on loopback, poll avoids extra epoll_ctl syscalls; epoll's O(1) readiness advantage grows as active/idle FD churn scales.",
+    action: () => { selectedNodeId = "edge"; renderTopology(); switchTab("bench"); $("benchSelect").value = "idle"; benchmark(); }
+  },
+  {
+    label: "2. Cache & sendfile",
+    title: "Step 2: 16-Slot LRU RAM Cache, ETag/304 & Zero-Copy sendfile()",
+    summary: "Small assets hit the 5 s TTL LRU cache and emit headers + body in one writev() syscall (50,858 req/s on /sample.txt). Responses >64 KiB or --no-cache stream directly via sendfile().",
+    qa: "Q: Why did --no-cache drop project /mnt/e to 157 req/s while /tmp stayed at 16,494 req/s? A: WSL2 /mnt/e traverses the 9P cross-OS filesystem on every open/fstat/sendfile; caching eliminates those syscalls.",
+    action: () => { selectedNodeId = "cache"; renderTopology(); switchTab("bench"); $("benchSelect").value = "cache"; benchmark(); }
+  },
+  {
+    label: "3. Security Hardening",
+    title: "Step 3: CWE-22, CWE-444, Slowloris 408 & Per-IP Quotas",
+    summary: "Path traversal is blocked via realpath() + open(O_NOFOLLOW); request smuggling (CL+TE, folded/duplicate headers) returns 400; Slowloris stalls trigger 408; --ip-limit and --ip-rate isolate noisy peers (50/50 legitimate 200s during 800 idle peer sockets).",
+    qa: "Q: How do you ensure logs cannot be forged by untrusted HTTP paths? A: ms_log_sanitize() strips control characters and newlines (CWE-117) before writing stdout/stderr or /api/events.",
+    action: () => { selectedNodeId = "edge"; renderTopology(); switchTab("live"); }
+  },
+  {
+    label: "4. Async DNS",
+    title: "Step 4: Non-Blocking eventfd DNS Pool & RFC 8767 Serve-Stale",
+    summary: "getaddrinfo() is blocking, so cache misses offload to a 2-worker pthread pool guarded by monotonic conn_id (preventing FD-reuse races) and wake the loop via eventfd. Failures cache for 5 s; stale entries survive 300 s.",
+    qa: "Q: What happens if 16 clients request the same uncached host concurrently? A: dns_async_submit() coalesces duplicate in-flight host+outage requests onto a single worker lookup.",
+    action: () => { selectedNodeId = "dns"; renderTopology(); switchTab("diag"); if (connected) $("dns").click(); }
+  },
+  {
+    label: "5. Hybrid RUDP + FEC",
+    title: "Step 5: Stop-Wait vs SR-ARQ vs Hybrid K=4 XOR-FEC",
+    summary: "Each 4 data packets emit 1 XOR parity packet. Any single packet loss per group recovers in 0-RTT on the receiver without waiting for an RTO timeout; multi-packet bursts fall back to Selective Repeat ARQ with Karn-safe RTT/RTO.",
+    qa: "Q: What bug did you catch in RUDP during testing? A: Overwriting last_send_us on retransmit poisoned Karn's RTT sample down to 16.7 ms on a 40 ms link; preserving first_send_us cut spurious retransmissions from 60 to 8.",
+    action: () => { selectedNodeId = "rudp"; renderTopology(); switchTab("sim"); }
+  },
+  {
+    label: "6. Netem Proof",
+    title: "Step 6: Corrected tc netem Burst-Loss & Live Telemetry",
+    summary: "Inside an isolated Linux network namespace, 36 live kernel netem trials verified 100% delivery across delay, jitter, 25% reordering, and corrected 15% Markov burst loss (gemodel 10% 50% 90% 0%).",
+    qa: "Q: Why does burst loss still require retransmissions under XOR-FEC? A: Single-parity K=4 XOR recovers at most 1 lost packet per 4-packet block; consecutive drops in a 2-packet burst trigger SR-ARQ.",
+    action: () => { selectedNodeId = "channel"; renderTopology(); switchTab("bench"); $("benchSelect").value = "udp_retrans"; benchmark(); }
+  }
+];
+let vivaIdx = 0;
+function renderViva() {
+  replace("vivaSteps", VIVA_STEPS.map((s, i) => {
+    const b = element("button", i === vivaIdx ? "active-chip" : "", s.label);
+    b.type = "button";
+    b.onclick = () => { vivaIdx = i; renderViva(); };
+    return b;
+  }));
+  const stepObj = VIVA_STEPS[vivaIdx];
+  $("vivaTitle").textContent = stepObj.title;
+  $("vivaSummary").textContent = stepObj.summary;
+  $("vivaQa").textContent = stepObj.qa;
+  $("vivaPrev").disabled = vivaIdx === 0;
+  $("vivaNext").disabled = vivaIdx === VIVA_STEPS.length - 1;
+}
+$("vivaToggle").onclick = () => {
+  const open = $("vivaPanel").hidden;
+  $("vivaPanel").hidden = !open;
+  $("vivaToggle").setAttribute("aria-expanded", String(open));
+  $("vivaToggle").className = open ? "active-chip" : "";
+  if (open) renderViva();
+};
+$("vivaPrev").onclick = () => { if (vivaIdx > 0) { vivaIdx--; renderViva(); } };
+$("vivaNext").onclick = () => { if (vivaIdx < VIVA_STEPS.length - 1) { vivaIdx++; renderViva(); } };
+$("vivaRun").onclick = () => VIVA_STEPS[vivaIdx].action();
+
+/* ---------------- PACKET SIMULATOR + PACKET-LEVEL INSPECTOR ---------------- */
+function rand(seed, id, attempt, kind = 0) {
+  let x = (seed ^ Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(attempt + 1, 0x85ebca6b) ^ Math.imul(kind + 1, 0xc2b2ae35)) >>> 0;
+  x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+function model({ mode, loss, delay, seed, count = 24 }) {
+  const frames = Array(count).fill("pending"), tries = Array(count).fill(0), events = [];
+  let t = 0, delivered = 0, retries = 0, repairs = 0, parity = 0;
+  const emit = (type, msg, focusIdx = 0) => events.push({ type, msg, t, frames: [...frames], tries: [...tries], delivered, retries, repairs, parity, focusIdx });
+  const win = mode === "stopwait" ? 1 : 8;
+  for (let base = 0; base < count; base += win) {
+    const group = Array.from({ length: Math.min(win, count - base) }, (_, i) => base + i);
+    for (let round = 0; round < 8; round++) {
+      const pending = group.filter(i => frames[i] !== "acked" && frames[i] !== "fec" && tries[i] < 8);
+      if (!pending.length) break;
+      for (const i of pending) { if (tries[i]++) retries++; frames[i] = "sent"; }
+      emit("SEND", (round ? "Retry " : "Send ") + pending.map(i => i + 1).join(", "), pending[0]);
+      t += delay;
+      const missing = pending.filter(i => rand(seed, i, tries[i] - 1) < loss / 100);
+      for (const i of missing) frames[i] = "lost";
+      for (const i of pending.filter(i => !missing.includes(i))) { frames[i] = "acked"; delivered++; }
+      if (missing.length) emit("LOSS", "Dropped: " + missing.map(i => i + 1).join(", "), missing[0]);
+      if (mode === "hybrid-fec" && round === 0) {
+        for (let p = 0; p < group.length; p += 4) {
+          const block = group.slice(p, p + 4);
+          if (block.length !== 4) continue;
+          parity++;
+          const lost = block.filter(i => frames[i] === "lost"), arrived = rand(seed, block[0], 0, 1) >= loss / 100;
+          if (arrived && lost.length === 1) {
+            frames[lost[0]] = "fec"; delivered++; repairs++;
+            emit("FEC", "Parity reconstructs frame " + (lost[0] + 1), lost[0]);
+          } else {
+            emit("FEC", arrived ? (lost.length > 1 ? "Multiple losses in group: parity cannot repair" : "Parity received; no repair needed") : "Parity frame lost", block[0]);
+          }
+        }
+      }
+      t += delay;
+      const conf = group.filter(i => frames[i] === "acked" || frames[i] === "fec");
+      emit("ACK", "Receiver confirms " + (conf.length ? conf.map(i => i + 1).join(", ") : "none"), conf[0] ?? group[0]);
+    }
+  }
+  emit("END", delivered === count ? "All messages delivered" : "Retry limit reached: " + (count - delivered) + " frames failed", 0);
+  return { events, delivered, retries, repairs, parity, time: t, count };
+}
+
+let result, index = 0, timer = null, cfg, selectedFrame = 0;
+function simConfig() {
+  return { mode: $("mode").value, loss: clamp($("loss").value, 0, 60, 20), delay: clamp($("delay").value, 1, 200, 20), seed: clamp($("seed").value, 1, 2147483647, 42) };
+}
+function stop() { clearInterval(timer); timer = null; $("play").textContent = "Play"; }
+function inspectPacket(frameIdx, ev) {
+  selectedFrame = frameIdx;
+  const st = (ev?.frames || Array(24).fill("pending"))[frameIdx] || "pending";
+  const att = Math.max(0, ((ev?.tries || Array(24).fill(0))[frameIdx] || 0) - 1);
+  const grp = Math.floor(frameIdx / 4), fidx = frameIdx % 4, seq = frameIdx + 1;
+  const wire = {
+    magic: "0x4D535255 ('MSRU')",
+    type: st === "fec" ? "RUDP_TYPE_FEC -> ACK(flags=1)" : "RUDP_TYPE_DATA",
+    seq_num: seq,
+    fec_group_id: grp,
+    fec_index: fidx + " (of K=4)",
+    tx_attempt: att + (att > 0 ? " (retransmission — Karn suppresses RTT)" : " (original — eligible for SRTT)"),
+    checksum: "FNV-1a 32-bit over 20-byte header + payload"
+  };
+  let explain = "Frame " + seq + " belongs to XOR-FEC group " + grp + " (frames " + (grp * 4 + 1) + "–" + (grp * 4 + 4) + "). ";
+  if (st === "pending") explain += "Queued inside sender window (W=" + (cfg.mode === "stopwait" ? 1 : 8) + ").";
+  else if (st === "sent") explain += "In flight across the simulated channel (one-way delay " + cfg.delay + " ms).";
+  else if (st === "lost") explain += "Dropped in the channel. " + (cfg.mode === "hybrid-fec" ? "Can recover in 0-RTT if the other 3 frames + parity in group " + grp + " arrive." : "Requires RTO timeout retransmission.");
+  else if (st === "fec") explain += "Reconstructed in 0-RTT on the receiver by XORing parity group " + grp + " with its 3 surviving frames — avoiding an RTO stall.";
+  else if (st === "acked") explain += "Delivered and acknowledged. " + (att > 0 ? "Recovered via ARQ retransmission." : "Delivered on first attempt.");
+
+  const left = element("div");
+  left.append(element("h3", "", "Simulated Wire Header — Frame #" + seq + " (" + st.toUpperCase() + ")"), element("pre", "", JSON.stringify(wire, null, 2)));
+  const right = element("div", "callout");
+  right.append(element("strong", "", "Protocol Explanation (" + modes[cfg.mode] + ")"), element("p", "", explain));
+  replace("pktDetail", [left, right]);
+}
+function paint(e) {
+  const frames = e?.frames || Array(24).fill("pending");
+  replace("frames", frames.map((state, i) => {
+    const n = element("button", "frame " + state + (i === selectedFrame ? " selected" : ""), i + 1);
+    n.type = "button";
+    n.title = "Frame " + (i + 1) + ": " + state;
+    n.onclick = () => { selectedFrame = i; paint(index > 0 ? result.events[index - 1] : null); };
+    return n;
+  }));
+  replace("simCards", [
+    metric("Delivered", (e?.delivered || 0) + "/24"),
+    metric("Retransmissions", e?.retries || 0),
+    metric("0-RTT FEC repairs", e?.repairs || 0),
+    metric("Model time", fmt(e?.t || 0) + " ms")
+  ]);
+  $("topology").className = "topology " + (e?.type || "");
+  $("simStatus").textContent = e ? e.type + " · " + e.msg : "Ready · step through the first transmission or click any frame.";
+  $("simStatus").className = "status " + (e?.type === "END" && e.delivered === 24 ? "ok" : e?.type === "LOSS" ? "warn" : "");
+  $("step").disabled = $("finish").disabled = $("play").disabled = index >= result.events.length;
+  inspectPacket(selectedFrame, e);
+}
+function step() {
+  if (index >= result.events.length) { stop(); return; }
+  const e = result.events[index++];
+  selectedFrame = e.focusIdx ?? selectedFrame;
+  const entry = element("button", "event " + e.type);
+  entry.type = "button";
+  entry.append(element("small", "", e.t + "ms"), element("b", "", e.type), element("span", "", e.msg));
+  entry.onclick = () => { selectedFrame = e.focusIdx ?? 0; paint(e); };
+  $("events").append(entry);
+  $("events").scrollTop = $("events").scrollHeight;
+  paint(e);
+  if (index === result.events.length) stop();
+}
+function reset() {
+  stop();
+  cfg = simConfig();
+  $("lossLabel").textContent = cfg.loss + "%";
+  result = model(cfg);
+  index = 0;
+  selectedFrame = 0;
+  replace("events", []);
+  paint();
+  replace("compare", Object.keys(modes).map(m => {
+    const r = model({ ...cfg, mode: m }), row = element("tr");
+    const totalSent = r.count + r.retries + r.parity;
+    const overheadPct = fmt((totalSent - r.count) / r.count * 100, 1) + "%";
+    [modes[m], r.delivered + "/" + r.count, r.retries, r.parity, r.repairs, overheadPct, r.time + " ms"].forEach(v => row.append(element("td", "", v)));
+    return row;
+  }));
+}
+for (const id of ["mode", "loss", "delay", "seed"]) $(id).addEventListener("input", reset);
+$("play").onclick = () => { if (timer) { stop(); return; } $("play").textContent = "Pause"; step(); if (index < result.events.length) timer = setInterval(step, 550); };
+$("step").onclick = step;
+$("finish").onclick = () => { stop(); while (index < result.events.length) step(); };
+$("reset").onclick = reset;
+$("exportSim").onclick = () => download("miniserve-simulation.json", { kind: "educational model", config: cfg, ...result });
+reset();
+
+/* ---------------- XOR WORKSHEET ---------------- */
+function xorRecovery(bytes, missing) {
+  const parity = bytes.reduce((a, b) => a ^ b, 0);
+  const survivors = bytes.filter((_, i) => i !== missing);
+  const recovered = survivors.reduce((a, b) => a ^ b, parity);
+  return { parity, recovered, survivors };
+}
+function drawXor() {
+  const bytes = Array.from({ length: 4 }, (_, i) => clamp($("byte" + i).value, 0, 255, 0));
+  const missing = Number($("lostByte").value), r = xorRecovery(bytes, missing);
+  const bin = n => n.toString(2).padStart(8, "0"), hex = n => "0x" + n.toString(16).toUpperCase().padStart(2, "0");
+  replace("xorCards", [
+    metric("Parity byte P", r.parity + " (" + hex(r.parity) + ")", bin(r.parity)),
+    metric("Missing frame", "Frame " + (missing + 1), "Expected: " + bytes[missing]),
+    metric("Recovered byte", r.recovered + " (" + hex(r.recovered) + ")", bin(r.recovered)),
+    metric("Verification", r.recovered === bytes[missing] ? "EXACT MATCH" : "FAIL")
+  ]);
+  $("xorCalculation").textContent =
+    "P = " + bytes.map(bin).join(" XOR ") + " = " + bin(r.parity) + "\n" +
+    "Recovered[F" + (missing + 1) + "] = " + [r.parity, ...r.survivors].map(bin).join(" XOR ") + " = " + bin(r.recovered);
+}
+for (const id of ["byte0", "byte1", "byte2", "byte3", "lostByte"]) $(id).addEventListener("input", drawXor);
+drawXor();
+
+/* ---------------- LIVE ANALYZER + DUAL CHARTS + INSTRUMENTED /api/events ---------------- */
+let base = null, latest = null, latestEvents = null, latestRudpTrace = null, traceFilter = "ALL", selectedSeq = null;
+let rpsHist = [], kbpsHist = [], avgLatHist = [], p95LatHist = [];
+let poll = null, epoch = 0, refreshEpoch = null, connected = false;
+const pendingOps = new Set();
+
+function state(ok, msg) {
+  connected = ok;
+  $("badge").textContent = ok ? "Live C11 server" : "Offline · simulation available";
+  $("badge").className = "pill " + (ok ? "ok" : "");
+  $("liveStatus").textContent = msg;
+  $("liveStatus").className = "status " + (ok ? "ok" : "warn");
+  for (const id of ["http", "dns", "rudp", "rudpRead", "smoke", "refreshRudpTrace"]) $(id).disabled = !ok || pendingOps.has(id);
+  $("exportLive").disabled = !latest;
+  $("exportEvents").disabled = !latestEvents;
+  $("exportBundle").disabled = !latest;
+  renderTopology();
+}
+
+function drawDualChart(canvasId, seriesA, seriesB, colorA, colorB, labelA, labelB, decimals) {
+  const c = $(canvasId);
+  if (!c || !c.clientWidth) return;
+  const w = c.clientWidth, h = 155, dpr = Math.min(devicePixelRatio || 1, 2);
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.strokeStyle = "#223449"; ctx.fillStyle = "#9fb4cc"; ctx.font = "11px system-ui";
+  const allVals = [...seriesA, ...seriesB];
+  const max = Math.max(1, ...allVals);
+  for (let i = 0; i <= 3; i++) {
+    const y = 16 + i * 40;
+    ctx.beginPath(); ctx.moveTo(52, y); ctx.lineTo(w - 12, y); ctx.stroke();
+    ctx.fillText(fmt(max * (1 - i / 3), decimals), 6, y + 4);
+  }
+  const drawLine = (arr, col, dashed) => {
+    if (arr.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    arr.forEach((v, i) => {
+      const x = 52 + (w - 66) * i / (arr.length - 1);
+      const y = 136 - 120 * Math.max(0, v) / max;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  };
+  drawLine(seriesA, colorA, false);
+  drawLine(seriesB, colorB, true);
+  if (seriesA.length) {
+    ctx.fillStyle = colorA; ctx.fillText(labelA + ": " + fmt(seriesA.at(-1), decimals), 56, 150);
+    ctx.fillStyle = colorB; ctx.fillText(labelB + ": " + fmt(seriesB.at(-1), decimals), Math.min(w - 140, 210), 150);
+  }
+}
+function plot() { drawDualChart("trend", rpsHist, kbpsHist, "#4de0e8", "#6ee7a8", "req/s", "KB/s", 1); }
+function plotLatency() { drawDualChart("latTrend", avgLatHist, p95LatHist, "#ffd07b", "#8ea4ff", "Avg ms", "P95 ms", 2); }
+
+function renderEvents(evData) {
+  latestEvents = evData;
+  $("exportEvents").disabled = !evData;
+  const hidePolls = $("hidePolls").checked;
+  const rows = (evData?.events || []).filter(ev => {
+    if (hidePolls && ev.detail === "telemetry-poll") return false;
+    return traceFilter === "ALL" || ev.kind === traceFilter;
+  });
+  if (!rows.length) {
+    replace("traceBody", [(() => { const tr = element("tr"), td = element("td", "", "No matching instrumented server events yet. Trigger HTTP, DNS, or RUDP requests to observe live traces."); td.colSpan = 9; tr.append(td); return tr; })()]);
+    return;
+  }
+  replace("traceBody", rows.map(ev => {
+    const tr = element("tr", "clickable" + (ev.seq === selectedSeq ? " selected-row" : ""));
+    tr.tabIndex = 0;
+    const cells = [
+      "#" + ev.seq,
+      fmt(ev.ts_ms),
+      ev.kind,
+      ev.method + " " + ev.target,
+      ev.status,
+      ev.cache_hit ? "YES" : "no",
+      fmt(ev.lat_us) + " µs",
+      fmt(ev.bytes) + " B",
+      ev.detail
+    ];
+    cells.forEach((v, idx) => {
+      const td = element("td", "", v);
+      if (idx === 4) td.style.color = ev.status >= 400 ? "var(--red)" : ev.status === 304 ? "var(--indigo)" : "var(--green)";
+      tr.append(td);
+    });
+    const pick = () => {
+      selectedSeq = ev.seq;
+      $("traceInspector").textContent =
+        "Event #" + ev.seq + " (" + ev.kind + " at +" + ev.ts_ms + " ms): Client -> " +
+        ev.method + " " + ev.target + " -> MiniServe handler [" + ev.detail + "] -> Status " +
+        ev.status + ", " + ev.bytes + " bytes in " + ev.lat_us + " µs (cache/FEC hit=" + ev.cache_hit + ").";
+      renderEvents(evData);
+    };
+    tr.onclick = pick;
+    tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+    return tr;
+  }));
+}
+
+function renderLive(d) {
+  const now = performance.now();
+  if (latest && now > latest.time && d.total_http_reqs >= latest.data.total_http_reqs) {
+    const dt = (now - latest.time) / 1000;
+    rpsHist.push((d.total_http_reqs - latest.data.total_http_reqs) / dt);
+    kbpsHist.push(Math.max(0, (d.bytes_sent - latest.data.bytes_sent) / 1024 / dt));
+  } else {
+    rpsHist = []; kbpsHist = []; avgLatHist = []; p95LatHist = [];
+  }
+  avgLatHist.push(Number(d.avg_latency_ms || 0));
+  p95LatHist.push(Number(d.latency_percentiles_ms?.p95_le || 0));
+  rpsHist = rpsHist.slice(-45); kbpsHist = kbpsHist.slice(-45);
+  avgLatHist = avgLatHist.slice(-45); p95LatHist = p95LatHist.slice(-45);
+  latest = { time: now, data: d };
+
+  replace("liveCards", [
+    metric("Active connections", fmt(d.active_conns), "Eff KA: " + fmt((d.effective_ka_ms || 0) / 1000, 1) + " s"),
+    metric("Total HTTP requests", fmt(d.total_http_reqs), "Keep-Alive reuses: " + fmt(d.keepalive_reuses)),
+    metric("Sampled req/s", fmt(rpsHist.at(-1), 1), fmt(kbpsHist.at(-1), 1) + " KB/s"),
+    metric("Average latency", fmt(d.avg_latency_ms, 3) + " ms", "P50 <= " + fmt(d.latency_percentiles_ms?.p50_le, 1) + " ms"),
+    metric("P95 / P99 upper", fmt(d.latency_percentiles_ms?.p95_le, 1) + " / " + fmt(d.latency_percentiles_ms?.p99_le, 1) + " ms", "Histogram bound"),
+    metric("RSS memory", fmt(d.rss_kb) + " KB", fmt(d.bytes_sent / 1024, 1) + " KB sent")
+  ]);
+  const c = d.static_cache || {}, dns = d.dns || {}, s = d.security || {}, u = d.rudp || {};
+  const den = (c.hits || 0) + (c.misses || 0);
+  replace("details", [
+    metric("Cache hit ratio", den ? fmt(c.hits / den * 100, 1) + "%" : "—", fmt(c.hits) + " hits / " + fmt(c.misses) + " misses · Range 206: " + fmt(d.status_codes?.["206"])),
+    metric("DNS queries / hits", fmt(dns.queries) + " / " + fmt(dns.hits), "Stale: " + fmt(dns.stale_hits) + " · Neg: " + fmt(dns.neg_hits)),
+    metric("Security + 429 limits", fmt((s.cwe22_blocks || 0) + (s.cwe444_smuggling_blocks || 0) + (s.rate_limits_429 || 0)), "403: " + fmt(s.cwe22_blocks) + " · 444: " + fmt(s.cwe444_smuggling_blocks) + " · 429: " + fmt(s.rate_limits_429)),
+    metric("Slowloris 408 / Reaps", fmt(s.slowloris_408) + " / " + fmt(d.adaptive_reaps), "Rejected: " + fmt(d.rejected_conns)),
+    metric("RUDP 0-RTT FEC / Fast-RTX", fmt(u.fec_recoveries) + " / " + fmt(u.fast_retransmits), "Retrans: " + fmt(u.retransmissions) + " · Drops: " + fmt(u.simulated_drops)),
+    metric("RUDP SRTT / RTO", fmt(u.srtt_ms, 2) + " / " + fmt(u.rto_ms, 2) + " ms", "Recovery: " + fmt(u.recovery_rate_pct, 1) + "%")
+  ]);
+  const codes = Object.entries(d.status_codes || {}), max = Math.max(1, ...codes.map(x => x[1]));
+  replace("statusBars", codes.map(([k, v]) => bar("HTTP " + k, v, max, "", k[0] === "2" ? "" : k[0] === "3" ? "alt" : "warn")));
+  $("config").textContent = (d.io_backend || "?") + " · " + fmt(d.workers) + " worker(s) · " + (d.dual_stack ? "dual-stack IPv6/IPv4" : "IPv4") + " · cache " + (d.cache_enabled ? "on" : "off") + " · autoindex " + (d.autoindex ? "on" : "off") + " · HTTP " + d.http_port + " / UDP " + d.udp_port + " · writev " + fmt(d.writev_calls) + " · uptime " + fmt(d.uptime_sec, 1) + " s";
+  $("raw").textContent = JSON.stringify(d, null, 2);
+  plot();
+  plotLatency();
+}
+
+function renderRudpTrace(trData) {
+  latestRudpTrace = trData;
+  const rows = trData?.packets || [];
+  if (!rows.length) {
+    replace("rudpTraceBody", [(() => { const tr = element("tr"), td = element("td", "", "No RUDP socket frames recorded yet. Start a live RUDP trial in Diagnostics."); td.colSpan = 8; tr.append(td); return tr; })()]);
+    return;
+  }
+  replace("rudpTraceBody", rows.map(p => {
+    const tr = element("tr");
+    const cells = ["#" + p.seq, fmt(p.ts_us), p.dir, p.type, p.pkt_seq, p.fec_group + " (" + p.fec_index + ")", p.attempt, p.bytes + " B"];
+    cells.forEach((v, idx) => {
+      const td = element("td", "", v);
+      if (idx === 2) {
+        td.style.color = p.dir === "DROP" ? "var(--red)" : (p.dir === "FEC_REC" || p.dir === "FAST_RTX") ? "var(--amber)" : "var(--green)";
+        td.style.fontWeight = "700";
+      }
+      tr.append(td);
+    });
+    return tr;
+  }));
+}
+
+function origin(v) {
+  const u = new URL(v);
+  if (!["http:", "https:"].includes(u.protocol) || u.username || u.password || u.pathname !== "/" || u.search || u.hash) {
+    throw Error("Enter an HTTP(S) origin such as http://127.0.0.1:8080");
+  }
+  return u.origin;
+}
+async function request(path, method = "GET", target = base, headers = {}) {
+  if (!target) throw Error("Connect first");
+  const t = performance.now();
+  const r = await fetch(target + path, { method, headers, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(7000) });
+  const body = (method === "HEAD" || method === "OPTIONS") ? "" : await r.text();
+  return { status: r.status, ok: r.ok, ms: performance.now() - t, headers: Object.fromEntries(r.headers), body };
+}
+async function refresh() {
+  const mine = epoch;
+  if (!base || refreshEpoch === mine) return;
+  refreshEpoch = mine;
+  try {
+    const r = await request("/api/status");
+    const d = JSON.parse(r.body);
+    if (mine !== epoch) return;
+    if (!r.ok || !Number.isFinite(d.active_conns) || !Number.isFinite(d.total_http_reqs)) throw Error("Response is not MiniServe telemetry");
+    renderLive(d);
+    try {
+      const evResp = await request("/api/events");
+      if (evResp.ok && mine === epoch) renderEvents(JSON.parse(evResp.body));
+    } catch (_) { /* optional if strict-security 403 */ }
+    try {
+      const trResp = await request("/api/rudp/trace");
+      if (trResp.ok && mine === epoch) renderRudpTrace(JSON.parse(trResp.body));
+    } catch (_) { /* optional if strict-security 403 */ }
+    state(true, "Connected to " + base + " · " + new Date().toLocaleTimeString());
+  } catch (e) {
+    if (mine === epoch) state(false, "Unable to read telemetry: " + e.message + ". Start MiniServe and check origin/CORS.");
+  } finally {
+    if (refreshEpoch === mine) refreshEpoch = null;
+  }
+}
+function disconnect() {
+  epoch++; clearInterval(poll); poll = null; base = null; latest = null; latestEvents = null; latestRudpTrace = null;
+  rpsHist = []; kbpsHist = []; avgLatHist = []; p95LatHist = [];
+  replace("liveCards", ["Active connections", "Total HTTP requests", "Sampled req/s", "Average latency", "P95 / P99 upper", "RSS memory"].map(x => metric(x, "—")));
+  replace("details", []); replace("statusBars", []);
+  replace("rudpTraceBody", [(() => { const tr = element("tr"), td = element("td", "", "Connect and run a live RUDP trial on Diagnostics to populate socket trace frames."); td.colSpan = 8; tr.append(td); return tr; })()]);
+  $("raw").textContent = "No live data"; $("config").textContent = "No live data";
+  plot(); plotLatency();
+  state(false, "Disconnected. Start MiniServe and open this page through the server for live analysis.");
+}
+$("base").value = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:8080";
+$("connect").onclick = () => {
+  try {
+    const target = origin($("base").value.trim());
+    disconnect();
+    base = target;
+    refresh();
+    poll = setInterval(refresh, 2500);
+  } catch (e) { state(false, e.message); }
+};
+$("disconnect").onclick = disconnect;
+$("exportLive").onclick = () => { if (latest) download("miniserve-live-status.json", latest.data); };
+$("exportEvents").onclick = () => { if (latestEvents) download("miniserve-live-events.json", latestEvents); };
+$("exportBundle").onclick = () => {
+  if (latest) download("miniserve-diagnostic-bundle.json", {
+    exported_at: new Date().toISOString(),
+    status: latest.data,
+    events: latestEvents,
+    rudp_trace: latestRudpTrace
+  });
+};
+$("refreshRudpTrace").onclick = () => op($("refreshRudpTrace"), "rudpOut", async () => {
+  const r = await request("/api/rudp/trace");
+  const d = JSON.parse(r.body);
+  renderRudpTrace(d);
+  return "Loaded " + (d.packets?.length || 0) + " RUDP socket trace frames (total seq=" + d.total_packets + ").";
+});
+document.querySelectorAll("#traceFilters button").forEach(btn => {
+  btn.onclick = () => {
+    traceFilter = btn.dataset.kind;
+    document.querySelectorAll("#traceFilters button").forEach(x => x.className = x === btn ? "active-chip" : "");
+    if (latestEvents) renderEvents(latestEvents);
+  };
+});
+$("hidePolls").onchange = () => { if (latestEvents) renderEvents(latestEvents); };
+addEventListener("resize", () => { plot(); plotLatency(); });
+disconnect();
+
+/* ---------------- DIAGNOSTICS ---------------- */
+async function op(button, out, fn) {
+  pendingOps.add(button.id); button.disabled = true; $(out).textContent = "Working…";
+  try { $(out).textContent = await fn(); if (connected) refresh(); }
+  catch (e) { $(out).textContent = "Error: " + e.message; }
+  finally { pendingOps.delete(button.id); button.disabled = !connected; }
+}
+$("http").onclick = () => op($("http"), "httpOut", async () => {
+  const rng = $("rangeHdr").value.trim();
+  const hdrs = rng ? { Range: rng } : {};
+  const r = await request($("path").value, $("method").value, base, hdrs);
+  return "HTTP " + r.status + " · " + fmt(r.ms, 1) + " ms\n" + JSON.stringify(r.headers, null, 2) + "\n\n" + r.body.slice(0, 8000);
+});
+$("dns").onclick = () => op($("dns"), "httpOut", async () => {
+  const h = $("host").value.trim();
+  if (!/^[a-zA-Z0-9.-]{1,253}$/.test(h)) throw Error("Enter a valid hostname");
+  const resIp = $("resolver").value.trim();
+  if (resIp && !/^[0-9a-fA-F.:\\[\\]]{3,64}$/.test(resIp)) throw Error("Enter a valid IP[:port] resolver");
+  const q = "/api/dns?host=" + encodeURIComponent(h)
+          + ($("outage").checked ? "&simulate_outage=1" : "")
+          + (resIp ? "&resolver=" + encodeURIComponent(resIp) : "");
+  const r = await request(q);
+  return "HTTP " + r.status + " · " + fmt(r.ms, 1) + " ms\n" + JSON.stringify(JSON.parse(r.body), null, 2);
+});
+$("rudp").onclick = () => op($("rudp"), "rudpOut", async () => {
+  const count = clamp($("count").value, 1, 100, 24), loss = clamp($("realLoss").value, 0, 60, 20);
+  $("count").value = count; $("realLoss").value = loss;
+  const r = await request("/api/rudp/test?count=" + count + "&loss=" + loss + "&mode=" + encodeURIComponent($("realMode").value));
+  return "HTTP " + r.status + "\n" + r.body + "\nClick 'Read counters' after completion to inspect live RUDP stats.";
+});
+$("rudpRead").onclick = () => op($("rudpRead"), "rudpOut", async () => {
+  const r = await request("/api/status");
+  return JSON.stringify(JSON.parse(r.body).rudp, null, 2);
+});
+$("smoke").onclick = async () => {
+  const button = $("smoke"), target = base;
+  pendingOps.add(button.id); button.disabled = true; replace("checks", []);
+  const cases = [
+    ["GET /sample.txt", 200, "/sample.txt", "GET", r => r.body.length > 0, {}],
+    ["HEAD /sample.txt", 200, "/sample.txt", "HEAD", r => r.body === "", {}],
+    ["OPTIONS /api/status (CORS 204)", 204, "/api/status", "OPTIONS", r => (r.headers.allow || "").includes("OPTIONS"), {}],
+    ["Range /sample.txt (bytes=0-15 -> 206)", 206, "/sample.txt", "GET", r => r.body.length === 16 && (r.headers["content-range"] || "").startsWith("bytes 0-15/"), { Range: "bytes=0-15" }],
+    ["Missing asset 404", 404, "/__miniserve_lab_missing__", "GET", () => true, {}],
+    ["Status JSON", 200, "/api/status", "GET", r => Number.isFinite(JSON.parse(r.body).total_http_reqs), {}],
+    ["Instrumented events", 200, "/api/events", "GET", r => Array.isArray(JSON.parse(r.body).events), {}],
+    ["RUDP wire trace (/api/rudp/trace)", 200, "/api/rudp/trace", "GET", r => Array.isArray(JSON.parse(r.body).packets), {}],
+    ["Prometheus /metrics", 200, "/metrics", "GET", r => r.body.includes("miniserve_"), {}]
+  ];
+  for (const [label, expected, path, method, validate, hdrs] of cases) {
+    let actual = "Error", pass = false;
+    try {
+      const r = await request(path, method, target, hdrs);
+      actual = r.status;
+      pass = actual === expected && validate(r);
+    } catch (e) { actual = e.message; }
+    const row = element("tr");
+    [label, expected, actual, pass ? "PASS" : "FAIL"].forEach((x, i) => {
+      const td = element("td", "", x);
+      if (i === 3) td.style.color = pass ? "var(--green)" : "var(--red)";
+      row.append(td);
+    });
+    $("checks").append(row);
+  }
+  pendingOps.delete(button.id); button.disabled = !connected;
+};
+
+/* ---------------- MEASURED BENCHMARKS + NETEM ANALYSIS ---------------- */
+const httpMap = Object.fromEntries(measured.http.map(x => [x.case, x.requests_per_second]));
+const netemProfiles = [
+  ["delay_20ms", "Delay 20ms"],
+  ["jitter_20ms_5ms", "Jitter 20±5ms"],
+  ["reorder_25pct", "Reorder 25%"],
+  ["burst_loss_15pct", "Burst Loss 15%"]
+];
+function benchmark() {
+  const choice = $("benchSelect").value, bars = [];
+  let note = "", unit = "";
+  const add = (label, value, type = "") => bars.push([label, value, type]);
+  if (choice === "idle") {
+    for (const n of [0, 100, 300, 600, 900]) { add("poll · " + n, httpMap["poll-" + n]); add("epoll · " + n, httpMap["epoll-" + n], "alt"); }
+    note = "At 900 idle connections, poll measured slightly higher in this 5 s loopback run; short single runs do not generalize across high-churn WAN loads.";
+  } else if (choice === "workers") {
+    for (const n of [1, 2, 4]) add(n + " worker(s)", httpMap["workers-" + n]);
+    note = "Single-machine loopback throughput remained ~44k req/s across 1, 2, and 4 SO_REUSEPORT workers.";
+  } else if (choice === "keep") {
+    for (const n of [10, 50, 100]) { add("Reuse · " + n, httpMap["close-False-" + n]); add("Close · " + n, httpMap["close-True-" + n], "alt"); }
+    note = "At 100 clients, Keep-Alive connection reuse delivered " + fmt(httpMap["close-False-100"] / httpMap["close-True-100"], 2) + "x the throughput of Connection: close.";
+  } else if (choice === "cache") {
+    for (const k of ["project", "native"]) { add(k + " cache", httpMap[k + "-cache"]); add(k + " stream", httpMap[k + "-stream"], "alt"); }
+    note = "RAM caching avoids repeated open/fstat/sendfile syscalls (50,858 vs 157 req/s on /mnt/e 9P; 29,067 vs 16,494 req/s on /tmp).";
+  } else if (choice === "udp") {
+    unit = " ms";
+    for (const [p, pname] of netemProfiles) {
+      for (const [i, m] of Object.keys(modes).entries()) {
+        const rows = measured.udp.filter(r => r.profile === p && r.mode === m);
+        add(pname + " · " + ["SW", "SR", "FEC"][i], rows.reduce((s, r) => s + r.elapsed_ms, 0) / rows.length, ["", "alt", "warn"][i]);
+      }
+    }
+    note = "Mean elapsed time (ms) for 60 packets across 3 trials per mode under live Linux tc netem (lower is better).";
+  } else {
+    unit = " pkts";
+    for (const [p, pname] of netemProfiles) {
+      for (const [i, m] of Object.keys(modes).entries()) {
+        const rows = measured.udp.filter(r => r.profile === p && r.mode === m);
+        add(pname + " · " + ["SW", "SR", "FEC"][i], rows.reduce((s, r) => s + r.retransmissions, 0) / rows.length, ["", "alt", "warn"][i]);
+      }
+    }
+    note = "Mean ARQ retransmissions across 3 trials per mode. Under delay_20ms, Karn-safe first_send_us keeps SR/FEC at 8 initial-window retransmissions; under burst_loss_15pct, hybrid-fec also performs 0-RTT XOR recoveries.";
+  }
+  const max = Math.max(1, ...bars.map(x => x[1]));
+  replace("benchBars", bars.map(([l, v, c]) => bar(l, v, max, unit, c)));
+  $("benchNote").textContent = note + (unit ? "" : " Units: requests per second (higher is better).");
+}
+function renderNetemTable() {
+  const rows = [];
+  for (const [p, pname] of netemProfiles) {
+    for (const m of Object.keys(modes)) {
+      const grp = measured.udp.filter(r => r.profile === p && r.mode === m);
+      const mean = k => grp.reduce((s, r) => s + r[k], 0) / grp.length;
+      const tr = element("tr");
+      [
+        pname,
+        modes[m],
+        fmt(mean("recovery_rate_pct"), 1) + "%",
+        fmt(mean("elapsed_ms"), 1) + " ms",
+        fmt(mean("retransmissions"), 1),
+        fmt(mean("fec_recoveries"), 1),
+        fmt(mean("srtt_ms"), 2) + " ms",
+        fmt(mean("throughput_kbps"), 1)
+      ].forEach(v => tr.append(element("td", "", v)));
+      rows.push(tr);
+    }
+  }
+  replace("netemTable", rows);
+}
+$("benchSelect").onchange = benchmark;
+$("exportBench").onclick = () => download("miniserve-measured-benchmarks.json", measured);
+benchmark();
+renderNetemTable();
+</script>
+</body>
+</html>

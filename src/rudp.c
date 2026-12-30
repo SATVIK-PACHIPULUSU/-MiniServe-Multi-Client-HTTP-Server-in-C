@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <math.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
@@ -186,6 +187,7 @@ static void try_fec_recover(int udp_fd, const struct sockaddr *peer, socklen_t p
 
     if (metrics) atomic_fetch_add(&metrics->rudp_fec_recoveries, 1);
     uint32_t rec_seq = (uint32_t)slot->fec_group_id * RUDP_FEC_K + (uint32_t)miss_idx + 1U;
+    ms_record_rudp_trace(metrics, 4 /* FEC_REC */, RUDP_TYPE_FEC, rec_seq, slot->fec_group_id, (uint8_t)miss_idx, 0, 1, rec_len);
     send_ack(udp_fd, peer, peer_len, htonl(rec_seq), sess_net, 0, 1 /* FEC recovered */, metrics);
 }
 
@@ -230,12 +232,15 @@ void rudp_server_handle_readable(int udp_fd, int loss_pct, server_metrics_t *met
 
         if (loss_pct > 0 && (int)(rand_r(&s_seed) % 100U) < loss_pct) {
             if (metrics) atomic_fetch_add(&metrics->rudp_server_drops, 1);
+            ms_record_rudp_trace(metrics, 3 /* DROP */, pkt.type, ntohl(pkt.seq_num), ntohs(pkt.fec_group_id),
+                                 pkt.fec_index, pkt.tx_attempt, pkt.flags, plen);
             continue;
         }
 
         uint32_t sid = ntohl(pkt.session_id);
         uint16_t gid = ntohs(pkt.fec_group_id);
         uint32_t seq = ntohl(pkt.seq_num);
+        ms_record_rudp_trace(metrics, 2 /* RX */, pkt.type, seq, gid, pkt.fec_index, pkt.tx_attempt, pkt.flags, plen);
 
         if (pkt.type == RUDP_TYPE_DATA) {
             track_ooo_sequence(sid, seq, metrics);
@@ -271,8 +276,10 @@ typedef struct {
     bool failed;
     bool fec_recovered;
     int attempts;
+    int higher_acks_seen;
     uint16_t len;
     uint8_t payload[RUDP_MAX_PAYLOAD];
+    uint64_t first_send_us;
     uint64_t last_send_us;
     double rto_us;
 } tx_slot_t;
@@ -299,9 +306,9 @@ static void update_rtt(double sample_us, bool *has_rtt, double *srtt_us, double 
     }
 }
 
-static void send_data_slot(int fd, const struct sockaddr_in *dst, uint32_t session_id,
+static void send_data_slot(int fd, const struct sockaddr *dst, socklen_t dst_len, uint32_t session_id,
                            int idx, tx_slot_t *slot, int loss_pct, unsigned int *seed,
-                           int *sim_drops, int *retrans, server_metrics_t *metrics) {
+                           int *sim_drops, int *retrans, bool is_fast_rtx, server_metrics_t *metrics) {
     rudp_packet_t pkt;
     memset(&pkt, 0, sizeof(pkt));
     pkt.magic = htonl(RUDP_MAGIC);
@@ -323,17 +330,23 @@ static void send_data_slot(int fd, const struct sockaddr_in *dst, uint32_t sessi
     }
 
     slot->last_send_us = ms_now_us();
+    if (slot->attempts == 0) {
+        slot->first_send_us = slot->last_send_us;
+    }
     bool drop = (loss_pct > 0) && ((int)(rand_r(seed) % 100U) < loss_pct);
+    ms_record_rudp_trace(metrics, (uint8_t)(drop ? 3 : (is_fast_rtx ? 5 : 1)), RUDP_TYPE_DATA,
+                         (uint32_t)(idx + 1), (uint16_t)(idx / RUDP_FEC_K),
+                         (uint8_t)(idx % RUDP_FEC_K), (uint8_t)slot->attempts, 0, slot->len);
     if (drop) {
         (*sim_drops)++;
         if (metrics) atomic_fetch_add(&metrics->rudp_server_drops, 1);
     } else {
         size_t wlen = offsetof(rudp_packet_t, payload) + slot->len;
-        sendto(fd, &pkt, wlen, 0, (const struct sockaddr *)dst, sizeof(*dst));
+        sendto(fd, &pkt, wlen, 0, dst, dst_len);
     }
 }
 
-static void send_fec_group(int fd, const struct sockaddr_in *dst, uint32_t session_id,
+static void send_fec_group(int fd, const struct sockaddr *dst, socklen_t dst_len, uint32_t session_id,
                            int group_start_idx, const tx_slot_t *slots, int loss_pct,
                            unsigned int *seed, int *sim_drops, int *fec_sent,
                            server_metrics_t *metrics) {
@@ -360,11 +373,14 @@ static void send_fec_group(int fd, const struct sockaddr_in *dst, uint32_t sessi
     if (metrics) atomic_fetch_add(&metrics->rudp_fec_sent, 1);
 
     bool drop = (loss_pct > 0) && ((int)(rand_r(seed) % 100U) < loss_pct);
+    ms_record_rudp_trace(metrics, (uint8_t)(drop ? 3 : 1), RUDP_TYPE_FEC,
+                         (uint32_t)(group_start_idx + RUDP_FEC_K), (uint16_t)(group_start_idx / RUDP_FEC_K),
+                         RUDP_FEC_K, 0, 0, xor_len);
     if (drop) {
         (*sim_drops)++;
         if (metrics) atomic_fetch_add(&metrics->rudp_server_drops, 1);
     } else {
-        sendto(fd, &fec, sizeof(fec), 0, (const struct sockaddr *)dst, sizeof(*dst));
+        sendto(fd, &fec, sizeof(fec), 0, dst, dst_len);
     }
 }
 
@@ -375,17 +391,26 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
     if (loss_pct < 0) loss_pct = 0;
     if (loss_pct > 90) loss_pct = 90;
 
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    if (fd < 0) return -1;
-
-    struct sockaddr_in dst;
-    memset(&dst, 0, sizeof(dst));
-    dst.sin_family = AF_INET;
-    dst.sin_port = htons(port);
-    if (inet_pton(AF_INET, host, &dst.sin_addr) != 1) {
-        close(fd);
+    char port_s[16];
+    snprintf(port_s, sizeof(port_s), "%u", (unsigned)port);
+    struct addrinfo hints, *dst_res = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(host, port_s, &hints, &dst_res) != 0 || !dst_res) {
         return -1;
     }
+
+    int fd = socket(dst_res->ai_family, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        freeaddrinfo(dst_res);
+        return -1;
+    }
+    struct sockaddr_storage dst_ss;
+    socklen_t dst_len = dst_res->ai_addrlen;
+    memcpy(&dst_ss, dst_res->ai_addr, dst_len);
+    freeaddrinfo(dst_res);
+    const struct sockaddr *dst_ptr = (const struct sockaddr *)&dst_ss;
 
     tx_slot_t *slots = calloc((size_t)count, sizeof(tx_slot_t));
     if (!slots) {
@@ -410,7 +435,7 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
     double rttvar_us = (double)g_cfg_init_rto_us * 0.4;
     double rto_us = (double)g_cfg_init_rto_us;
 
-    int delivered = 0, failed = 0, sim_drops = 0, retrans = 0, dup_acks = 0, fec_sent = 0, fec_rec = 0;
+    int delivered = 0, failed = 0, sim_drops = 0, retrans = 0, fast_retrans = 0, dup_acks = 0, fec_sent = 0, fec_rec = 0;
     int win = (mode == RUDP_MODE_STOPWAIT) ? 1 : g_cfg_window;
     int base = 0, next_send = 0;
 
@@ -419,10 +444,10 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
     while (delivered + failed < count) {
         while (next_send < count && (next_send - base) < win) {
             slots[next_send].rto_us = rto_us;
-            send_data_slot(fd, &dst, session_id, next_send, &slots[next_send],
-                           loss_pct, &seed, &sim_drops, &retrans, metrics);
+            send_data_slot(fd, dst_ptr, dst_len, session_id, next_send, &slots[next_send],
+                           loss_pct, &seed, &sim_drops, &retrans, false, metrics);
             if (mode == RUDP_MODE_HYBRID_FEC && ((next_send + 1) % RUDP_FEC_K == 0)) {
-                send_fec_group(fd, &dst, session_id, next_send - (RUDP_FEC_K - 1),
+                send_fec_group(fd, dst_ptr, dst_len, session_id, next_send - (RUDP_FEC_K - 1),
                                slots, loss_pct, &seed, &sim_drops, &fec_sent, metrics);
             }
             next_send++;
@@ -455,8 +480,19 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
                         slots[idx].fec_recovered = true;
                         fec_rec++;
                     } else if (ack.tx_attempt == 0) {
-                        update_rtt((double)(ms_now_us() - slots[idx].last_send_us),
+                        update_rtt((double)(ms_now_us() - slots[idx].first_send_us),
                                    &has_rtt, &srtt_us, &rttvar_us, &rto_us, metrics);
+                    }
+                    /* RFC 5681 Fast Retransmit: 3 higher-seq ACKs while base is still unacked */
+                    if (idx > base && base < count && !slots[base].acked && !slots[base].failed) {
+                        slots[base].higher_acks_seen++;
+                        if (slots[base].higher_acks_seen == 3 && slots[base].attempts < RUDP_MAX_RETRIES) {
+                            slots[base].attempts++;
+                            fast_retrans++;
+                            if (metrics) atomic_fetch_add(&metrics->rudp_fast_retrans, 1);
+                            send_data_slot(fd, dst_ptr, dst_len, session_id, base, &slots[base],
+                                           loss_pct, &seed, &sim_drops, &retrans, true, metrics);
+                        }
                     }
                 }
             }
@@ -477,8 +513,8 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
                 } else {
                     slots[i].attempts++;
                     slots[i].rto_us = fmin(slots[i].rto_us * 2.0, (double)RUDP_MAX_RTO_US);
-                    send_data_slot(fd, &dst, session_id, i, &slots[i],
-                                   loss_pct, &seed, &sim_drops, &retrans, metrics);
+                    send_data_slot(fd, dst_ptr, dst_len, session_id, i, &slots[i],
+                                   loss_pct, &seed, &sim_drops, &retrans, false, metrics);
                 }
             }
         }
@@ -498,6 +534,7 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
         report->delivered = delivered;
         report->simulated_drops = sim_drops;
         report->retransmissions = retrans;
+        report->fast_retransmits = fast_retrans;
         report->dup_acks = dup_acks;
         report->fec_packets_sent = fec_sent;
         report->fec_recoveries = fec_rec;
@@ -507,6 +544,15 @@ int rudp_run_burst(const char *host, uint16_t port, int count, int loss_pct, rud
         report->elapsed_ms = elapsed_ms;
         report->throughput_kbps = (delivered_bytes * 8.0) / elapsed_ms;
         report->recovery_rate_pct = (count > 0) ? (100.0 * delivered / (double)count) : 100.0;
+    }
+    if (metrics) {
+        char det[64];
+        snprintf(det, sizeof(det), "deliv=%d/%d loss=%d%% retrans=%d fec=%d",
+                 delivered, count, loss_pct, retrans, fec_rec);
+        ms_record_event(metrics, MS_EVT_RUDP, (uint16_t)(failed == 0 ? 200 : 500),
+                        (uint8_t)(fec_rec > 0 ? 1 : 0),
+                        (uint32_t)(elapsed_ms * 1000.0), (uint32_t)delivered_bytes,
+                        "RUDP", rudp_mode_str(mode), det);
     }
     return 0;
 }

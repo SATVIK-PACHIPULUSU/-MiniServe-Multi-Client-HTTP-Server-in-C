@@ -16,6 +16,8 @@ import socket
 import statistics
 import struct
 import subprocess
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -201,7 +203,59 @@ def run_core_server_tests(cmd_prefix, backend_name, results, is_valgrind=False):
             r = conn.getresponse()
             _ = r.read()
             assert r.status == 405 and "GET" in r.getheader("Allow", "") and "HEAD" in r.getheader("Allow", "")
+
+            # HTTP/1.1 extensions: X-Request-ID, OPTIONS 204, If-Modified-Since 304, Byte-Range 206/416, RFC 7807, IPv6
+            conn.request("GET", "/sample.txt")
+            r = conn.getresponse()
+            sample_all = r.read()
+            last_mod = r.getheader("Last-Modified")
+            req_id1 = r.getheader("X-Request-ID")
+            assert r.status == 200 and req_id1 and req_id1.startswith("ms-")
+            assert r.getheader("Accept-Ranges") == "bytes"
+
+            conn.request("GET", "/sample.txt", headers={"If-Modified-Since": last_mod})
+            r = conn.getresponse()
+            _ = r.read()
+            assert r.status == 304, f"Expected 304 for If-Modified-Since, got {r.status}"
+
+            conn.request("GET", "/sample.txt", headers={"Range": "bytes=0-15"})
+            r = conn.getresponse()
+            slice_b = r.read()
+            assert r.status == 206 and slice_b == sample_all[:16]
+            assert r.getheader("Content-Range") == f"bytes 0-15/{len(sample_all)}"
+
+            conn.request("GET", "/payload_64k.txt", headers={"Range": "bytes=100-199"})
+            r = conn.getresponse()
+            big_slice = r.read()
+            assert r.status == 206 and big_slice == big[100:200]
+            assert r.getheader("Content-Range") == "bytes 100-199/65600"
+
+            conn.request("GET", "/sample.txt", headers={"Range": "bytes=999999-"})
+            r = conn.getresponse()
+            _ = r.read()
+            assert r.status == 416 and r.getheader("Content-Range") == f"bytes */{len(sample_all)}"
+
+            conn.request("OPTIONS", "/api/status")
+            r = conn.getresponse()
+            _ = r.read()
+            assert r.status == 204 and "OPTIONS" in r.getheader("Allow", "")
+
+            conn.request("POST", "/api/status")
+            r = conn.getresponse()
+            prob = json.loads(r.read().decode())
+            assert r.status == 405 and "application/problem+json" in r.getheader("Content-Type", "")
+            assert prob["status"] == 405 and "Method Not Allowed" in prob["title"]
             conn.close()
+
+            # Dual-stack IPv6 loopback check (when kernel has ::1 enabled)
+            try:
+                c6 = http.client.HTTPConnection("::1", HTTP_PORT, timeout=3)
+                c6.request("GET", "/sample.txt")
+                r6 = c6.getresponse()
+                assert r6.status == 200 and r6.read() == sample_all
+                c6.close()
+            except OSError:
+                pass
 
         def t_partial_read_and_pipeline():
             # Send GET /sample.txt fragmented 4 bytes at a time across multiple recv() calls
@@ -307,6 +361,57 @@ def run_core_server_tests(cmd_prefix, backend_name, results, is_valgrind=False):
             with ThreadPoolExecutor(max_workers=8) as ex:
                 dns_res = list(ex.map(fetch_dns, range(8)))
             assert all(x["ok"] is True for x in dns_res)
+
+            # Raw RFC 1035 binary wire UDP DNS test (--dns-udp & /api/dns?resolver=)
+            stop_dns = threading.Event()
+            dsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            dsock.bind(("127.0.0.1", 0))
+            dsock.settimeout(0.2)
+            dns_port = dsock.getsockname()[1]
+
+            def dns_responder():
+                while not stop_dns.is_set():
+                    try:
+                        pkt, addr = dsock.recvfrom(512)
+                    except socket.timeout:
+                        continue
+                    except OSError:
+                        break
+                    if len(pkt) < 12:
+                        continue
+                    pos = 12
+                    while pos < len(pkt) and pkt[pos] != 0:
+                        pos += pkt[pos] + 1
+                    qend = pos + 5
+                    if qend > len(pkt):
+                        continue
+                    txid = pkt[:2]
+                    qsec = pkt[12:qend]
+                    qtype = struct.unpack("!H", pkt[qend - 4:qend - 2])[0]
+                    if qtype == 1:
+                        ans = struct.pack("!HHHIH", 0xC00C, 1, 1, 60, 4) + socket.inet_aton("93.184.216.34")
+                        hdr = txid + struct.pack("!HHHHH", 0x8180, 1, 1, 0, 0)
+                        dsock.sendto(hdr + qsec + ans, addr)
+                    else:
+                        hdr = txid + struct.pack("!HHHHH", 0x8180, 1, 0, 0, 0)
+                        dsock.sendto(hdr + qsec, addr)
+
+            th = threading.Thread(target=dns_responder, daemon=True)
+            th.start()
+            try:
+                cli_dns = subprocess.check_output(
+                    [BIN, "--dns-udp", f"127.0.0.1:{dns_port}", "example.test"], text=True
+                )
+                assert "93.184.216.34" in cli_dns, cli_dns
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{HTTP_PORT}/api/dns?host=example.test&resolver=127.0.0.1:{dns_port}"
+                ) as u:
+                    wire_res = json.loads(u.read().decode())
+                assert wire_res["ok"] is True and "93.184.216.34" in wire_res["addresses"], wire_res
+            finally:
+                stop_dns.set()
+                dsock.close()
+                th.join(timeout=2)
 
         def t_fec_math_and_bad_packets():
             # 1. Invalid magic + bad checksum must NOT return ACK and must increment bad_packets
@@ -436,13 +541,19 @@ def run_core_server_tests(cmd_prefix, backend_name, results, is_valgrind=False):
             for k in ["version", "io_backend", "active_conns", "total_http_reqs", "keepalive_reuses",
                       "adaptive_reaps", "bytes_sent", "avg_latency_ms", "latency_percentiles_ms",
                       "writev_calls", "event_loop_iters", "static_cache", "security",
-                      "status_codes", "dns", "rudp"]:
+                      "status_codes", "dns", "rudp", "dual_stack", "autoindex"]:
                 assert k in st
+            assert "fast_retransmits" in st["rudp"]
             assert st["io_backend"] == backend_name
             assert st["writev_calls"] >= 1 and st["event_loop_iters"] >= 1
             assert st["status_codes"]["304"] >= 1
+            assert st["status_codes"]["206"] >= 1
             assert st["dns"]["neg_hits"] >= 1
             assert st["rudp"]["bad_packets"] >= 2 and st["rudp"]["server_ooo_pkts"] >= 1
+            with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}/api/rudp/trace") as u:
+                rtr = json.loads(u.read().decode())
+            assert isinstance(rtr.get("packets"), list) and len(rtr["packets"]) > 0
+            assert "dir" in rtr["packets"][0] and "pkt_seq" in rtr["packets"][0]
 
         def t_fuzz_and_fd_stability():
             import random
@@ -554,6 +665,12 @@ def test_strict_limits_and_backpressure(results):
             # 1. Verify Server banner hides version & max-req-bytes rejects >1024B headers
             r1 = raw_http(HTTP_PORT, b"GET /sample.txt HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
             assert b"Server: MiniServe\r\n" in r1 and b"MiniServe/2.0.0" not in r1
+            r_ev = raw_http(HTTP_PORT, b"GET /api/events HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            assert b"403 Forbidden" in r_ev and b"application/problem+json" in r_ev
+            r_rt = raw_http(HTTP_PORT, b"GET /api/rudp/trace HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            assert b"403 Forbidden" in r_rt and b"application/problem+json" in r_rt
+            r_dr = raw_http(HTTP_PORT, b"GET /api/dns?host=localhost&resolver=127.0.0.1:53 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            assert b"403 Forbidden" in r_dr and b"application/problem+json" in r_dr
             big_hdr = b"GET /sample.txt HTTP/1.1\r\nHost: localhost\r\nX-Pad: " + (b"a" * 1050) + b"\r\n\r\n"
             assert b"400 Bad Request" in raw_http(HTTP_PORT, big_hdr)
 
@@ -576,6 +693,40 @@ def test_strict_limits_and_backpressure(results):
             assert proc.returncode == 0
 
     record_case(results, "Limits+503", "Strict banner redaction, --max-req-bytes 1024 & --max-conns 16 503 backpressure", check_limits)
+
+
+def test_autoindex_and_ratelimit(results):
+    def check_autoindex_rate():
+        with tempfile.TemporaryDirectory() as tmpd:
+            with open(os.path.join(tmpd, "hello.txt"), "w", encoding="utf-8") as fh:
+                fh.write("hello autoindex")
+            proc = subprocess.Popen(
+                [BIN, "-p", str(HTTP_PORT), "-u", str(UDP_PORT), "-r", tmpd,
+                 "-m", "epoll", "--autoindex", "--ip-rate", "5", "-t", "10", "-q"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            try:
+                wait_for_server(HTTP_PORT)
+                r0 = raw_http(HTTP_PORT, b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                assert b"200 OK" in r0 and b"Index of /" in r0 and b"hello.txt" in r0
+                assert b"X-RateLimit-Limit: 5" in r0
+                assert b"403 Forbidden" in raw_http(
+                    HTTP_PORT, b"GET /../etc/passwd HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+                )
+                saw_429 = False
+                for _ in range(10):
+                    rr = raw_http(HTTP_PORT, b"GET /api/status HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                    if b"429 Too Many Requests" in rr:
+                        assert b"Retry-After: 1" in rr and b"application/problem+json" in rr
+                        saw_429 = True
+                        break
+                assert saw_429, "Expected HTTP 429 rate-limit response under rapid burst"
+            finally:
+                proc.send_signal(signal.SIGTERM)
+                proc.wait(timeout=5)
+                assert proc.returncode == 0
+
+    record_case(results, "Autoindex+429", "Safe --autoindex directory listing & --ip-rate 429 token-bucket headers", check_autoindex_rate)
 
 
 def pct(sorted_vals, q):
@@ -782,19 +933,17 @@ def run_benchmark():
         srv.wait(timeout=5)
 
     report = {"environment": meta, "http_benchmarks": http_rows, "rudp_benchmarks": rudp_rows}
-    for path in ["benchmarks/miniserve_bench_results.json", "miniserve_bench_results.json"]:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(report, f, indent=2)
+    with open("benchmarks/miniserve_bench_results.json", "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
 
     fields = ["label", "mode", "endpoint", "cache", "idle_conns", "active_clients", "workers", "trials",
               "total_reqs", "errors", "rps", "throughput_MBps", "avg_ms", "p50_ms", "p95_ms", "p99_ms",
               "cpu_pct_single_proc", "rss_kb"]
-    for path in ["benchmarks/miniserve_bench_results.csv", "miniserve_bench_results.csv"]:
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
-            w.writeheader()
-            for r in http_rows:
-                w.writerow(r)
+    with open("benchmarks/miniserve_bench_results.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+        w.writeheader()
+        for r in http_rows:
+            w.writerow(r)
 
     with open("benchmarks/rudp_bench_results.csv", "w", newline="", encoding="utf-8") as f:
         rfields = ["mode", "loss_pct", "trials", "avg_delivered_pct", "avg_drops", "avg_retrans",
@@ -803,7 +952,7 @@ def run_benchmark():
         w.writeheader()
         for r in rudp_rows:
             w.writerow(r)
-    print("\nSaved benchmarks to benchmarks/ and root JSON/CSV files.")
+    print("\nSaved benchmarks to benchmarks/ JSON/CSV files.")
 
 
 if __name__ == "__main__":
@@ -828,6 +977,7 @@ if __name__ == "__main__":
         run_core_server_tests([], "poll", test_results, is_valgrind=False)
         test_multiworker_reuseport(test_results)
         test_strict_limits_and_backpressure(test_results)
+        test_autoindex_and_ratelimit(test_results)
 
     with open("logs/last_test_results.json", "w", encoding="utf-8") as f:
         json.dump(test_results, f, indent=2)

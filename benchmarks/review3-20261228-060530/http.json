@@ -1,0 +1,252 @@
+[
+  {
+    "case": "poll-0",
+    "requests_per_second": 47604.12,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "poll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "poll-100",
+    "requests_per_second": 48874.55,
+    "idle": 100,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "poll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "poll-300",
+    "requests_per_second": 46385.19,
+    "idle": 300,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "poll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "poll-600",
+    "requests_per_second": 42422.93,
+    "idle": 600,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "poll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "poll-900",
+    "requests_per_second": 43679.71,
+    "idle": 900,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "poll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "epoll-0",
+    "requests_per_second": 49330.3,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "epoll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "epoll-100",
+    "requests_per_second": 47972.01,
+    "idle": 100,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "epoll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "epoll-300",
+    "requests_per_second": 47377.82,
+    "idle": 300,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "epoll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "epoll-600",
+    "requests_per_second": 46047.81,
+    "idle": 600,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "epoll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "epoll-900",
+    "requests_per_second": 40716.05,
+    "idle": 900,
+    "clients": 50,
+    "flags": [
+      "-m",
+      "epoll"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "workers-1",
+    "requests_per_second": 44424.22,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "-w",
+      "1"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "workers-2",
+    "requests_per_second": 44158.6,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "-w",
+      "2"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "workers-4",
+    "requests_per_second": 43971.32,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "-w",
+      "4"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "close-False-10",
+    "requests_per_second": 42213.08,
+    "idle": 0,
+    "clients": 10,
+    "flags": [],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "close-True-10",
+    "requests_per_second": 17640.58,
+    "idle": 0,
+    "clients": 10,
+    "flags": [],
+    "close": true,
+    "errors": false
+  },
+  {
+    "case": "close-False-50",
+    "requests_per_second": 41838.37,
+    "idle": 0,
+    "clients": 50,
+    "flags": [],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "close-True-50",
+    "requests_per_second": 22458.51,
+    "idle": 0,
+    "clients": 50,
+    "flags": [],
+    "close": true,
+    "errors": false
+  },
+  {
+    "case": "close-False-100",
+    "requests_per_second": 47857.94,
+    "idle": 0,
+    "clients": 100,
+    "flags": [],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "close-True-100",
+    "requests_per_second": 16382.9,
+    "idle": 0,
+    "clients": 100,
+    "flags": [],
+    "close": true,
+    "errors": false
+  },
+  {
+    "case": "project-cache",
+    "requests_per_second": 50858.03,
+    "idle": 0,
+    "clients": 50,
+    "flags": [],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "project-stream",
+    "requests_per_second": 157.06,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "--no-cache"
+    ],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "native-cache",
+    "requests_per_second": 29067.43,
+    "idle": 0,
+    "clients": 50,
+    "flags": [],
+    "close": false,
+    "errors": false
+  },
+  {
+    "case": "native-stream",
+    "requests_per_second": 16493.59,
+    "idle": 0,
+    "clients": 50,
+    "flags": [
+      "--no-cache"
+    ],
+    "close": false,
+    "errors": false
+  }
+]

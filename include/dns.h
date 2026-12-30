@@ -48,6 +48,10 @@ int dns_resolve_host(const char *hostname, bool simulate_outage, dns_result_t *o
 
 int dns_result_to_json(const dns_result_t *res, const char *err_msg, char *dst, size_t dst_sz);
 
+/* Resolves hostname via RFC 1035 raw UDP wire query to resolver_ip (port 53 or host:port). */
+int dns_resolve_wire_udp(const char *resolver_spec, const char *hostname, dns_result_t *out,
+                         server_metrics_t *metrics, char *err_buf, size_t err_sz);
+
 /* Non-blocking async DNS worker pool + eventfd notification into epoll/poll loop */
 int dns_async_init(server_metrics_t *metrics);
 void dns_async_shutdown(void);

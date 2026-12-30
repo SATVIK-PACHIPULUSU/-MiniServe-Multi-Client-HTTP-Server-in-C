@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/socket.h>
+#include <sys/sendfile.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -32,8 +33,33 @@ static int set_nonblocking(int fd) {
     return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
 }
 
-static int create_tcp_listener(uint16_t port) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
+static int create_tcp_listener(uint16_t port, bool *dual_stack_out) {
+    int fd = socket(AF_INET6, SOCK_STREAM, 0);
+    if (fd >= 0) {
+        int opt = 1;
+        int v6only = 0;
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+#ifdef SO_REUSEPORT
+        setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &opt, sizeof(opt));
+#endif
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof(v6only)) == 0) {
+            struct sockaddr_in6 addr6;
+            memset(&addr6, 0, sizeof(addr6));
+            addr6.sin6_family = AF_INET6;
+            addr6.sin6_addr = in6addr_any;
+            addr6.sin6_port = htons(port);
+            if (bind(fd, (struct sockaddr *)&addr6, sizeof(addr6)) == 0 &&
+                listen(fd, 512) == 0 &&
+                set_nonblocking(fd) == 0) {
+                if (dual_stack_out) *dual_stack_out = true;
+                return fd;
+            }
+        }
+        close(fd);
+    }
+
+    if (dual_stack_out) *dual_stack_out = false;
+    fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
     int opt = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
@@ -57,7 +83,29 @@ static int create_tcp_listener(uint16_t port) {
 }
 
 static int create_udp_listener(uint16_t port) {
-    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    int fd = socket(AF_INET6, SOCK_DGRAM, 0);
+    if (fd >= 0) {
+        int opt = 1;
+        int v6only = 0;
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+#ifdef SO_REUSEPORT
+        setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &opt, sizeof(opt));
+#endif
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof(v6only)) == 0) {
+            struct sockaddr_in6 addr6;
+            memset(&addr6, 0, sizeof(addr6));
+            addr6.sin6_family = AF_INET6;
+            addr6.sin6_addr = in6addr_any;
+            addr6.sin6_port = htons(port);
+            if (bind(fd, (struct sockaddr *)&addr6, sizeof(addr6)) == 0 &&
+                set_nonblocking(fd) == 0) {
+                return fd;
+            }
+        }
+        close(fd);
+    }
+
+    fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) return -1;
     int opt = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
@@ -93,6 +141,7 @@ static void close_client(int epfd, http_conn_t **conns, int fd, server_metrics_t
     if (epfd >= 0) epoll_ctl(epfd, EPOLL_CTL_DEL, fd, NULL);
     close(fd);
     http_conn_free_body(conns[fd]);
+    if (conns[fd]->peer) conns[fd]->peer->active--;
     free(conns[fd]);
     conns[fd] = NULL;
     atomic_fetch_sub(&metrics->active_conns, 1);
@@ -105,27 +154,28 @@ static void handle_client_write(int epfd, http_conn_t **conns, int fd,
         if (!c || c->state != CONN_WRITE_RESP) return;
 
         while (c->resp_hdr_sent < c->resp_hdr_len ||
-               (c->resp_body && c->resp_body_sent < c->resp_body_len)) {
+               ((c->resp_body || c->stream_fd >= 0) && c->resp_body_sent < c->resp_body_len)) {
             struct iovec iov[2];
             int iovcnt = 0;
             size_t hdr_rem = (c->resp_hdr_sent < c->resp_hdr_len)
                                  ? (c->resp_hdr_len - c->resp_hdr_sent) : 0;
-            size_t body_rem = (c->resp_body && c->resp_body_sent < c->resp_body_len)
+            size_t body_rem = (c->resp_body_sent < c->resp_body_len)
                                   ? (c->resp_body_len - c->resp_body_sent) : 0;
             if (hdr_rem > 0) {
                 iov[iovcnt].iov_base = c->resp_hdr + c->resp_hdr_sent;
                 iov[iovcnt].iov_len = hdr_rem;
                 iovcnt++;
             }
-            if (body_rem > 0) {
+            if (body_rem > 0 && c->resp_body) {
                 iov[iovcnt].iov_base = c->resp_body + c->resp_body_sent;
                 iov[iovcnt].iov_len = body_rem;
                 iovcnt++;
             }
 
-            ssize_t n = writev(fd, iov, iovcnt);
+            ssize_t n = iovcnt ? writev(fd, iov, iovcnt)
+                               : sendfile(fd, c->stream_fd, &c->stream_offset, body_rem);
             if (n > 0) {
-                atomic_fetch_add(&metrics->writev_calls, 1);
+                if (iovcnt) atomic_fetch_add(&metrics->writev_calls, 1);
                 atomic_fetch_add(&metrics->bytes_sent, (uint64_t)n);
                 c->last_active_ms = ms_now_ms();
                 size_t wrote = (size_t)n;
@@ -151,7 +201,15 @@ static void handle_client_write(int epfd, http_conn_t **conns, int fd,
         }
 
         if (c->req_start_us > 0) {
-            ms_record_latency(metrics, ms_now_us() - c->req_start_us);
+            uint64_t lat_us = ms_now_us() - c->req_start_us;
+            ms_record_latency(metrics, lat_us);
+            if (c->trace_pending) {
+                uint32_t total_bytes = (uint32_t)(c->resp_hdr_len + (c->pending_is_head ? 0 : c->resp_body_len));
+                ms_record_event(metrics, c->trace_kind, c->trace_status, c->trace_cache_hit,
+                                (uint32_t)lat_us, total_bytes,
+                                c->trace_method, c->trace_target, c->trace_detail);
+                c->trace_pending = false;
+            }
             c->req_start_us = 0;
         }
 
@@ -217,6 +275,30 @@ static void handle_dns_completions(int epfd, http_conn_t **conns,
     }
 }
 
+/* Owned by the event loop. Never evict a budget with a live connection. */
+static struct peer_budget *budget_for(const struct sockaddr_storage *addr, int rate) {
+    static struct peer_budget peers[2 * MAX_CONNS];
+    unsigned char key[16] = {0};
+    if (addr->ss_family == AF_INET) {
+        key[10] = key[11] = 255;
+        memcpy(key + 12, &((const struct sockaddr_in *)addr)->sin_addr, 4);
+    } else {
+        memcpy(key, &((const struct sockaddr_in6 *)addr)->sin6_addr, 16);
+    }
+    struct peer_budget *slot = NULL;
+    for (int i = 0; i < 2 * MAX_CONNS; ++i) {
+        struct peer_budget *p = &peers[i];
+        if (p->updated && !memcmp(p->key, key, sizeof(key))) return p;
+        if (!p->active && (!slot || p->updated < slot->updated)) slot = p;
+    }
+    if (slot) {
+        memcpy(slot->key, key, sizeof(key));
+        slot->updated = ms_now_ms();
+        slot->tokens = rate;
+    }
+    return slot;
+}
+
 static void accept_new_clients(int epfd, int tcp_fd, http_conn_t **conns,
                                const server_config_t *cfg, server_metrics_t *metrics,
                                uint64_t *next_conn_id) {
@@ -245,6 +327,8 @@ static void accept_new_clients(int epfd, int tcp_fd, http_conn_t **conns,
         if (cfd >= MAX_CONNS || cur_active >= (uint64_t)max_cap) {
             atomic_fetch_add(&metrics->rejected_conns, 1);
             atomic_fetch_add(&metrics->resp_503, 1);
+            ms_record_event(metrics, MS_EVT_SEC, 503, 0, 0, (uint32_t)(sizeof(busy_resp) - 1),
+                            "TCP", "/accept", "max-conns-503");
             char drain[256];
             ssize_t dr = recv(cfd, drain, sizeof(drain), MSG_DONTWAIT);
             (void)dr;
@@ -257,6 +341,25 @@ static void accept_new_clients(int epfd, int tcp_fd, http_conn_t **conns,
         if (set_nonblocking(cfd) < 0) {
             close(cfd);
             continue;
+        }
+        struct peer_budget *peer = NULL;
+        if (cfg->ip_limit || cfg->ip_rate) {
+            peer = budget_for(&cli, cfg->ip_rate);
+            if (!peer || (cfg->ip_limit && peer->active >= cfg->ip_limit)) {
+                static const char limited[] = "HTTP/1.1 429 Too Many Requests\r\n"
+                    "Connection: close\r\nRetry-After: 1\r\nContent-Length: 0\r\n\r\n";
+                char buf[1024];
+                ssize_t ignored = recv(cfd, buf, sizeof(buf), MSG_DONTWAIT);
+                (void)ignored;
+                ignored = send(cfd, limited, sizeof(limited)-1, MSG_NOSIGNAL);
+                shutdown(cfd, SHUT_WR);
+                close(cfd);
+                atomic_fetch_add(&metrics->rejected_conns, 1);
+                atomic_fetch_add(&metrics->resp_429, 1);
+                ms_record_event(metrics, MS_EVT_SEC, 429, 0, 0, (uint32_t)(sizeof(limited) - 1),
+                                "TCP", "/accept", "ip-limit-429");
+                continue;
+            }
         }
         int opt = 1;
         setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &opt, sizeof(opt));
@@ -274,6 +377,8 @@ static void accept_new_clients(int epfd, int tcp_fd, http_conn_t **conns,
             continue;
         }
         c->fd = cfd;
+        c->stream_fd = -1;
+        c->peer = peer;
         c->conn_id = (*next_conn_id)++;
         c->state = CONN_READ_REQ;
         c->last_active_ms = ms_now_ms();
@@ -292,6 +397,7 @@ static void accept_new_clients(int epfd, int tcp_fd, http_conn_t **conns,
             }
         }
 
+        if (peer) peer->active++;
         atomic_fetch_add(&metrics->active_conns, 1);
         atomic_fetch_add(&metrics->total_tcp_conns, 1);
     }
@@ -407,11 +513,13 @@ static int server_run_worker(const server_config_t *cfg, server_metrics_t *metri
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
 
-    int tcp_fd = create_tcp_listener(cfg->http_port);
+    bool dual_stack = false;
+    int tcp_fd = create_tcp_listener(cfg->http_port, &dual_stack);
     if (tcp_fd < 0) {
         MS_LOG(LOG_ERR, "create_tcp_listener(%u) failed: %s", cfg->http_port, strerror(errno));
         return 1;
     }
+    atomic_store(&metrics->dual_stack_enabled, dual_stack ? 1 : 0);
     int udp_fd = create_udp_listener(cfg->udp_port);
     if (udp_fd < 0) {
         MS_LOG(LOG_ERR, "create_udp_listener(%u) failed: %s", cfg->udp_port, strerror(errno));

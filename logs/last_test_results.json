@@ -3,66 +3,108 @@
     "group": "Build",
     "name": "Binary exists and --help documents all flags",
     "status": "PASS",
-    "ms": 19.44
+    "ms": 11.71
   },
   {
     "group": "Build",
     "name": "Rejects invalid -m backend cleanly",
     "status": "PASS",
-    "ms": 23.91
+    "ms": 8.12
   },
   {
     "group": "EPOLL",
     "name": "HTTP GET/HEAD/ETag-304/404/405 & OWASP headers",
     "status": "PASS",
-    "ms": 178.06
+    "ms": 42.53
   },
   {
     "group": "EPOLL",
     "name": "Partial TCP reads, HTTP pipelining & empty disconnect",
     "status": "PASS",
-    "ms": 49.74
+    "ms": 52.23
   },
   {
     "group": "EPOLL",
     "name": "Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks",
     "status": "PASS",
-    "ms": 9.05
+    "ms": 4.77
   },
   {
     "group": "EPOLL",
     "name": "Connection management: Slowloris 408 & Keep-Alive reaper",
     "status": "PASS",
-    "ms": 5202.55
+    "ms": 5202.16
   },
   {
     "group": "DNS",
     "name": "Async DNS (eventfd), neg-cache, 1s TTL, stale & concurrent",
     "status": "PASS",
-    "ms": 1561.18
+    "ms": 1435.13
   },
   {
     "group": "XOR-FEC",
     "name": "Corrupt/bad-magic drop, OOO 0-RTT FEC, 2-loss/no-parity/tail guards",
     "status": "PASS",
-    "ms": 784.09
+    "ms": 763.89
   },
   {
     "group": "RUDP",
     "name": "Stop-Wait, SR-ARQ & Hybrid XOR-FEC sweeps (0%-40% loss)",
     "status": "PASS",
-    "ms": 1803.38
+    "ms": 7681.09
   },
   {
     "group": "Observability",
     "name": "/status UI, Prometheus /metrics & JSON schema validation",
     "status": "PASS",
-    "ms": 455.23
+    "ms": 358.75
   },
   {
     "group": "Fuzz+Stability",
     "name": "Randomized HTTP/UDP fuzzing & FD-leak churn verification",
     "status": "PASS",
-    "ms": 968.44
+    "ms": 4110.58
+  },
+  {
+    "group": "POLL",
+    "name": "HTTP GET/HEAD/ETag-304/404/405 & OWASP headers",
+    "status": "PASS",
+    "ms": 69.38
+  },
+  {
+    "group": "POLL",
+    "name": "Partial TCP reads, HTTP pipelining & empty disconnect",
+    "status": "PASS",
+    "ms": 54.89
+  },
+  {
+    "group": "POLL",
+    "name": "Security: CWE-22, CWE-444 smuggling, Host, 414 & spoof checks",
+    "status": "PASS",
+    "ms": 7.19
+  },
+  {
+    "group": "POLL",
+    "name": "Connection management: Slowloris 408 & Keep-Alive reaper",
+    "status": "PASS",
+    "ms": 5202.02
+  },
+  {
+    "group": "Concurrency",
+    "name": "SO_REUSEPORT 2-worker shared mmap metrics & graceful SIGTERM",
+    "status": "PASS",
+    "ms": 124.88
+  },
+  {
+    "group": "Limits+503",
+    "name": "Strict banner redaction, --max-req-bytes 1024 & --max-conns 16 503 backpressure",
+    "status": "PASS",
+    "ms": 85.0
+  },
+  {
+    "group": "Autoindex+429",
+    "name": "Safe --autoindex directory listing & --ip-rate 429 token-bucket headers",
+    "status": "PASS",
+    "ms": 67.06
   }
 ]

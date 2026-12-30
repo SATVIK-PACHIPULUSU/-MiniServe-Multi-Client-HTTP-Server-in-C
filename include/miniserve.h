@@ -19,6 +19,41 @@
 #define MAX_CONNS 1024
 #define MAX_STATIC_SERVE_BYTES (16U * 1024U * 1024U)
 #define LAT_HIST_BUCKETS 8 /* <=500us, 1ms, 2ms, 5ms, 10ms, 25ms, 50ms, +Inf */
+#define MS_EVENT_RING_CAP 64
+#define MS_RUDP_TRACE_CAP 128
+
+typedef enum {
+    MS_EVT_HTTP = 1,
+    MS_EVT_DNS  = 2,
+    MS_EVT_RUDP = 3,
+    MS_EVT_SEC  = 4
+} ms_event_kind_t;
+
+typedef struct {
+    uint64_t seq;
+    uint64_t ts_ms;
+    uint32_t lat_us;
+    uint16_t status;
+    uint8_t  kind;
+    uint8_t  cache_hit;
+    uint32_t bytes;
+    char     method[8];
+    char     target[64];
+    char     detail[64];
+} ms_trace_event_t;
+
+typedef struct {
+    uint64_t seq;
+    uint64_t ts_us;
+    uint32_t seq_num;
+    uint16_t fec_group_id;
+    uint16_t payload_len;
+    uint8_t  dir;        /* 1=TX, 2=RX, 3=DROP, 4=FEC_REC, 5=FAST_RTX */
+    uint8_t  pkt_type;   /* 1=DATA, 2=ACK, 3=FEC */
+    uint8_t  fec_index;
+    uint8_t  tx_attempt;
+    uint8_t  flags;
+} ms_rudp_trace_t;
 
 typedef enum {
     IO_EPOLL = 0,
@@ -69,6 +104,7 @@ typedef struct {
     int header_timeout_sec;
     int keepalive_max_reqs;
     int max_conns;
+    int ip_limit, ip_rate;
     int max_req_bytes;
     int udp_loss_pct;
     int rudp_window;
@@ -77,6 +113,7 @@ typedef struct {
     int workers;
     bool disable_cache;
     bool strict_security;
+    bool autoindex;
     int log_level;
 } server_config_t;
 
@@ -92,12 +129,15 @@ typedef struct {
     atomic_uint_fast64_t event_loop_iters;
     atomic_uint_fast64_t writev_calls;
     atomic_uint_fast64_t resp_200;
+    atomic_uint_fast64_t resp_206;
     atomic_uint_fast64_t resp_304;
     atomic_uint_fast64_t resp_400;
     atomic_uint_fast64_t resp_403;
     atomic_uint_fast64_t resp_404;
     atomic_uint_fast64_t resp_405;
     atomic_uint_fast64_t resp_408;
+    atomic_uint_fast64_t resp_416;
+    atomic_uint_fast64_t resp_429;
     atomic_uint_fast64_t resp_503;
     atomic_uint_fast64_t resp_504;
     atomic_uint_fast64_t smuggling_blocks;
@@ -130,12 +170,24 @@ typedef struct {
     atomic_uint_fast64_t rudp_fec_recoveries;
     atomic_uint_fast64_t rudp_client_pkts_orig;
     atomic_uint_fast64_t rudp_client_pkts_retrans;
+    atomic_uint_fast64_t rudp_fast_retrans;
     atomic_uint_fast64_t rudp_client_pkts_acked;
     atomic_uint_fast64_t rudp_client_dup_acks;
     atomic_uint_fast64_t rudp_client_pkts_failed;
     atomic_uint_fast64_t rudp_last_srtt_us;
     atomic_uint_fast64_t rudp_last_rto_us;
     atomic_int rudp_test_running;
+    atomic_int dual_stack_enabled;
+
+    /* Instrumented live server event ring buffer (MAP_SHARED safe) */
+    atomic_flag event_lock;
+    atomic_uint_fast64_t event_seq;
+    ms_trace_event_t events[MS_EVENT_RING_CAP];
+
+    /* Real RUDP socket wire trace ring buffer (MAP_SHARED safe) */
+    atomic_flag rudp_trace_lock;
+    atomic_uint_fast64_t rudp_trace_seq;
+    ms_rudp_trace_t rudp_traces[MS_RUDP_TRACE_CAP];
 } server_metrics_t;
 
 static inline uint64_t ms_now_ms(void) {
@@ -164,6 +216,50 @@ static inline void ms_record_latency(server_metrics_t *m, uint64_t lat_us) {
         }
     }
     atomic_fetch_add(&m->lat_hist[b], 1);
+}
+
+static inline void ms_record_event(server_metrics_t *m, uint8_t kind, uint16_t status,
+                                   uint8_t cache_hit, uint32_t lat_us, uint32_t bytes,
+                                   const char *method, const char *target, const char *detail) {
+    if (!m) return;
+    while (atomic_flag_test_and_set_explicit(&m->event_lock, memory_order_acquire)) {
+    }
+    uint64_t seq = atomic_fetch_add(&m->event_seq, 1) + 1ULL;
+    ms_trace_event_t *ev = &m->events[(seq - 1ULL) % MS_EVENT_RING_CAP];
+    ev->seq = seq;
+    uint64_t now = ms_now_ms();
+    ev->ts_ms = (now >= m->start_time_ms) ? (now - m->start_time_ms) : 0ULL;
+    ev->lat_us = lat_us;
+    ev->status = status;
+    ev->kind = kind;
+    ev->cache_hit = cache_hit;
+    ev->bytes = bytes;
+    ms_log_sanitize(method ? method : "", ev->method, sizeof(ev->method));
+    ms_log_sanitize(target ? target : "", ev->target, sizeof(ev->target));
+    ms_log_sanitize(detail ? detail : "", ev->detail, sizeof(ev->detail));
+    atomic_flag_clear_explicit(&m->event_lock, memory_order_release);
+}
+
+static inline void ms_record_rudp_trace(server_metrics_t *m, uint8_t dir, uint8_t pkt_type,
+                                        uint32_t seq_num, uint16_t fec_group_id,
+                                        uint8_t fec_index, uint8_t tx_attempt,
+                                        uint8_t flags, uint16_t payload_len) {
+    if (!m) return;
+    while (atomic_flag_test_and_set_explicit(&m->rudp_trace_lock, memory_order_acquire)) {
+    }
+    uint64_t seq = atomic_fetch_add(&m->rudp_trace_seq, 1) + 1ULL;
+    ms_rudp_trace_t *t = &m->rudp_traces[(seq - 1ULL) % MS_RUDP_TRACE_CAP];
+    t->seq = seq;
+    t->ts_us = ms_now_us();
+    t->seq_num = seq_num;
+    t->fec_group_id = fec_group_id;
+    t->payload_len = payload_len;
+    t->dir = dir;
+    t->pkt_type = pkt_type;
+    t->fec_index = fec_index;
+    t->tx_attempt = tx_attempt;
+    t->flags = flags;
+    atomic_flag_clear_explicit(&m->rudp_trace_lock, memory_order_release);
 }
 
 #endif /* MINISERVE_H */

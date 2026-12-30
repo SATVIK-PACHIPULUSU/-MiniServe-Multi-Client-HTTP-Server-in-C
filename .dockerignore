@@ -1,0 +1,9 @@
+bin/
+logs/
+*.o
+*.d
+.git/
+docs/
+benchmarks/
+scripts/
+tests/

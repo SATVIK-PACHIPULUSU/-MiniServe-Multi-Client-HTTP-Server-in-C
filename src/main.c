@@ -22,17 +22,21 @@ static void print_usage(const char *prog) {
            "  -m, --mode <epoll|poll>     I/O multiplexing backend (default: epoll)\n"
            "  -t, --timeout <sec>         Keep-Alive idle timeout in seconds (default: %d)\n"
            "  --header-timeout <sec>      Header-read Slowloris deadline in seconds (default: %d)\n"
+           "  --ip-limit <n>              Connections per IP per worker (0 disables)\n"
+           "  --ip-rate <n>               Requests/sec per IP per worker (one second burst)\n"
            "  --max-conns <num>           Max concurrent TCP connections (16..%d, default: %d)\n"
            "  --max-req-bytes <bytes>     Max HTTP request header block (1024..8191, default: 8191)\n"
            "  --dns-ttl <sec>             Fresh DNS cache TTL in seconds (default: %d)\n"
            "  --no-cache                  Disable static file RAM cache (benchmark/testing)\n"
            "  --strict-security           Minimize Server banner and error details\n"
+           "  --autoindex                 Enable directory listing when index.html is absent\n"
            "  -l, --loss <pct>            Simulated server-side UDP loss %% (default: %d)\n"
            "  -w, --workers <num>         Number of SO_REUSEPORT worker processes (default: %d)\n"
            "  -q, --quiet                 Only log errors and warnings\n"
            "  -v, --verbose               Enable debug logging\n\n"
            "Utility / Client Modes:\n"
            "  --dns <hostname>            Resolve hostname via getaddrinfo() + RFC 8767 cache\n"
+           "  --dns-udp <ip[:port]> <h>   Resolve hostname via raw RFC 1035 UDP wire query\n"
            "  --rudp-client <ip> <port> [--count N] [--loss P] [--rudp-mode stopwait|sr-arq|hybrid-fec]\n"
            "                              [--rudp-win W] [--rudp-rto-ms MS]\n"
            "                              Run RUDP packet-loss recovery burst against server\n"
@@ -63,6 +67,8 @@ int main(int argc, char **argv) {
     cfg.log_level = LOG_INFO;
 
     const char *dns_host = NULL;
+    const char *dns_udp_srv = NULL;
+    const char *dns_udp_host = NULL;
     const char *rudp_host = NULL;
     uint16_t rudp_port = DEFAULT_UDP_PORT;
     int rudp_count = 60;
@@ -91,6 +97,13 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--header-timeout") == 0 && i + 1 < argc) {
             cfg.header_timeout_sec = atoi(argv[++i]);
             if (cfg.header_timeout_sec < 1) cfg.header_timeout_sec = 1;
+        } else if ((!strcmp(argv[i], "--ip-limit") || !strcmp(argv[i], "--ip-rate")) && i + 1 < argc) {
+            int *value = !strcmp(argv[i], "--ip-limit") ? &cfg.ip_limit : &cfg.ip_rate;
+            char *end;
+            const char *arg = argv[++i];
+            long n = strtol(arg, &end, 10);
+            if (end == arg || *end || n < 0 || n > 1000000) return 1;
+            *value = (int)n;
         } else if (strcmp(argv[i], "--max-conns") == 0 && i + 1 < argc) {
             cfg.max_conns = atoi(argv[++i]);
             if (cfg.max_conns < 16) cfg.max_conns = 16;
@@ -106,6 +119,8 @@ int main(int argc, char **argv) {
             cfg.disable_cache = true;
         } else if (strcmp(argv[i], "--strict-security") == 0) {
             cfg.strict_security = true;
+        } else if (strcmp(argv[i], "--autoindex") == 0) {
+            cfg.autoindex = true;
         } else if ((strcmp(argv[i], "-l") == 0 || strcmp(argv[i], "--loss") == 0) && i + 1 < argc) {
             int l = atoi(argv[++i]);
             if (l < 0) l = 0;
@@ -122,6 +137,9 @@ int main(int argc, char **argv) {
             cfg.log_level = LOG_DBG;
         } else if (strcmp(argv[i], "--dns") == 0 && i + 1 < argc) {
             dns_host = argv[++i];
+        } else if (strcmp(argv[i], "--dns-udp") == 0 && i + 2 < argc) {
+            dns_udp_srv = argv[++i];
+            dns_udp_host = argv[++i];
         } else if (strcmp(argv[i], "--rudp-client") == 0 && i + 2 < argc) {
             rudp_host = argv[++i];
             rudp_port = (uint16_t)atoi(argv[++i]);
@@ -173,7 +191,14 @@ int main(int argc, char **argv) {
     http_cache_init();
 
     int rc = 0;
-    if (dns_host) {
+    if (dns_udp_srv && dns_udp_host) {
+        dns_result_t res;
+        char err[128], json[1024];
+        rc = dns_resolve_wire_udp(dns_udp_srv, dns_udp_host, &res, metrics, err, sizeof(err));
+        dns_result_to_json(&res, rc == 0 ? "" : err, json, sizeof(json));
+        printf("%s\n", json);
+        rc = (rc == 0) ? 0 : 1;
+    } else if (dns_host) {
         dns_result_t res;
         char err[128], json[1024];
         rc = dns_resolve_host(dns_host, false, &res, metrics, err, sizeof(err));
@@ -190,11 +215,11 @@ int main(int argc, char **argv) {
             rc = 1;
         } else {
             printf("{\"mode\":\"%s\",\"count\":%d,\"loss_pct\":%d,\"delivered\":%d,"
-                   "\"simulated_drops\":%d,\"retransmissions\":%d,\"dup_acks\":%d,\"fec_packets_sent\":%d,"
+                   "\"simulated_drops\":%d,\"retransmissions\":%d,\"fast_retransmits\":%d,\"dup_acks\":%d,\"fec_packets_sent\":%d,"
                    "\"fec_recoveries\":%d,\"failed\":%d,\"recovery_rate_pct\":%.2f,"
                    "\"srtt_ms\":%.3f,\"rto_ms\":%.3f,\"elapsed_ms\":%.3f,\"throughput_kbps\":%.2f}\n",
                    rudp_mode_str(rep.mode), rep.count, rep.loss_pct, rep.delivered,
-                   rep.simulated_drops, rep.retransmissions, rep.dup_acks, rep.fec_packets_sent,
+                   rep.simulated_drops, rep.retransmissions, rep.fast_retransmits, rep.dup_acks, rep.fec_packets_sent,
                    rep.fec_recoveries, rep.failed, rep.recovery_rate_pct,
                    rep.srtt_ms, rep.rto_ms, rep.elapsed_ms, rep.throughput_kbps);
             rc = (rep.failed == 0) ? 0 : 1;

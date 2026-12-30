@@ -14,6 +14,9 @@
   const isRemoteHost = isGhPages || (location.hostname !== "127.0.0.1" && location.hostname !== "localhost" && location.protocol !== "file:");
 
   let apiBase = null; // "" for same-origin MiniServe, or "http://127.0.0.1:8080"
+  let bridgeOverride = null; // Explicit bridge URL set by user button click
+  let bridgeErrorMsg = "";
+  let rudpPollTimer = null;
   const simDnsCache = new Map();
   let simStats = {
     reqs: 3240,
@@ -71,7 +74,8 @@
   function applyDemoData() {
     badge.dataset.state = isGhPages ? "demo" : "static";
     liveText.textContent = isGhPages ? "Interactive Demo (GitHub Pages)" : "Interactive Demo (Static)";
-    labHint.textContent = "Static browser simulation active — connect local ./bin/miniserve (:8080) above for real C11 sockets";
+    labHint.textContent = bridgeErrorMsg ||
+      "Static browser simulation active — connect local ./bin/miniserve (:8080) above for real C11 sockets";
 
     setText("tActive", "1 / 10.0s");
     setText("tReqs", simStats.reqs + " (<=10ms)");
@@ -82,9 +86,23 @@
   }
 
   async function refreshStatus() {
+    if (bridgeOverride !== null) {
+      const d = await probeEndpoint(bridgeOverride);
+      if (d) {
+        apiBase = bridgeOverride;
+        bridgeErrorMsg = "";
+        applyLiveData(d, bridgeOverride ? bridgeOverride.replace(/^https?:\/\//, "") : "");
+        return d;
+      }
+      apiBase = null;
+      applyDemoData();
+      return null;
+    }
+
     if (apiBase !== null) {
       const d = await probeEndpoint(apiBase);
       if (d) {
+        bridgeErrorMsg = "";
         applyLiveData(d, apiBase ? apiBase.replace(/^https?:\/\//, "") : "");
         return d;
       }
@@ -162,6 +180,7 @@
         host: host,
         cached: true,
         stale: false,
+        negative_cache: prev.negative,
         ttl_sec: 30,
         stale_ttl_sec: 300,
         lookup_ms: 0.04,
@@ -176,7 +195,7 @@
         ok: false,
         host: host,
         cached: false,
-        negative_cache: true,
+        negative_cache: false,
         neg_ttl_sec: 5,
         error: "Name or service not known",
         source: "browser-rfc8767-simulation"
@@ -265,19 +284,42 @@
     out.textContent = JSON.stringify(simulateDns(host, Boolean(outage)), null, 2);
   });
 
+  function pollRudpCompletion(baseUsed, outEl, attempt) {
+    if (rudpPollTimer) clearTimeout(rudpPollTimer);
+    rudpPollTimer = setTimeout(async () => {
+      const d = await probeEndpoint(baseUsed);
+      if (d && d.rudp) {
+        outEl.textContent = JSON.stringify(d.rudp, null, 2);
+        applyLiveData(d, baseUsed ? baseUsed.replace(/^https?:\/\//, "") : "");
+        if (d.rudp.running && attempt < 100) {
+          pollRudpCompletion(baseUsed, outEl, attempt + 1);
+          return;
+        }
+      }
+      rudpPollTimer = null;
+    }, 150);
+  }
+
   document.getElementById("rudpBtn").addEventListener("click", async () => {
     const out = document.getElementById("rudpOut");
     const mode = document.getElementById("rudpMode").value;
     const cnt = document.getElementById("rudpCount").value || "60";
     const loss = document.getElementById("rudpLoss").value || "20";
     if (apiBase !== null) {
+      const activeBase = apiBase;
       out.textContent = "Running C11 RUDP burst (" + mode + ", count=" + cnt + ", loss=" + loss + "%)...";
       try {
-        await fetch(joinApi(apiBase, "api/rudp/test?count=" + encodeURIComponent(cnt) + "&loss=" + encodeURIComponent(loss) + "&mode=" + encodeURIComponent(mode)));
-        setTimeout(async () => {
-          const d = await refreshStatus();
-          if (d && d.rudp) out.textContent = JSON.stringify(d.rudp, null, 2);
-        }, 250);
+        const res = await fetch(joinApi(activeBase, "api/rudp/test?count=" + encodeURIComponent(cnt) + "&loss=" + encodeURIComponent(loss) + "&mode=" + encodeURIComponent(mode)));
+        if (res.status === 409) {
+          out.textContent = "409 Conflict: Another C11 RUDP burst is currently running. Waiting for completion...";
+          pollRudpCompletion(activeBase, out, 0);
+          return;
+        }
+        if (!res.ok) {
+          out.textContent = "RUDP request failed with HTTP " + res.status;
+          return;
+        }
+        pollRudpCompletion(activeBase, out, 0);
         return;
       } catch (_) {}
     }
@@ -286,11 +328,14 @@
 
   if (bridgeBtn) {
     bridgeBtn.addEventListener("click", async () => {
-      const target = (bridgeUrlEl.value.trim() || "http://127.0.0.1:8080").replace(/\/+$/, "");
-      apiBase = target;
+      const raw = bridgeUrlEl.value.trim();
+      const target = raw ? raw.replace(/\/+$/, "") : (!isGhPages ? "" : "http://127.0.0.1:8080");
+      bridgeOverride = target;
       const d = await refreshStatus();
       if (!d) {
-        labHint.textContent = "Could not reach " + target + " — start MiniServe in WSL2: ./bin/miniserve -p 8080 -u 8081 -r ./www";
+        const label = target || location.origin;
+        bridgeErrorMsg = "Could not reach " + label + " — start MiniServe in WSL2: ./bin/miniserve -p 8080 -u 8081 -r ./www";
+        labHint.textContent = bridgeErrorMsg;
       }
     });
   }
@@ -342,12 +387,12 @@
   }
 
   document.querySelectorAll("[data-live-link]").forEach((a) => {
+    const initialRoute = a.getAttribute("href") || "";
+    a.dataset.route = initialRoute;
     a.addEventListener("click", (e) => {
-      const route = a.getAttribute("href") || "";
+      const route = a.dataset.route || "";
       if (apiBase !== null) {
-        if (apiBase) {
-          a.href = joinApi(apiBase, route);
-        }
+        a.href = apiBase ? joinApi(apiBase, route) : route;
         return; // Allow real navigation when live C11 server is connected
       }
       e.preventDefault();

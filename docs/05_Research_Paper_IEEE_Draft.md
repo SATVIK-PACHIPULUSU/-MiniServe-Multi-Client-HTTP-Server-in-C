@@ -117,7 +117,7 @@ To resolve Gaps 1–5 within a compact, auditable C11 codebase (`~1,800` LOC acr
 | **G2** | Dual-timer `408`/KA + `CWE-22`/`444` | `test_suite.py` security & reaper | `403` blocked `../`, `%2e%2e`, `%00`, `\`; `400`/`414` blocked `CL+TE`, obs-fold, `CL :`; `408` evicted Slowloris; idle KA reaped |
 | **G3** | `eventfd` DNS Pool + RFC 8767 Stale | `--dns-ttl 1` & `?simulate_outage=1` | Miss offloaded (`eventfd`), hit served from RAM, 1s TTL expiry + outage returned `"stale": true`; 8x concurrent clean |
 | **G4** | Hybrid SR-ARQ (`W=8`) + XOR-FEC (`K=4`) | 80-pkt 3-trial sweeps (`0%–40%`) | **100.00% delivery**; 30% mean cut **660.94 ms** (`stopwait`) / **311.97 ms** (`sr-arq`) → **141.77 ms** (`11.7` 0-RTT FEC); raw 2-loss/no-parity/tail bounds verified |
-| **G5** | Live `/status` + Valgrind / ASan | `--valgrind` & `make asan` | **Valgrind:** `124 allocs, 124 frees, 646,199 B`, **`0 bytes in 0 blocks`**, **`0 errors`**; **15/15 ASan/UBSan** cases clean |
+| **G5** | Live `/status` + Valgrind / ASan | `--valgrind` & `make asan` | **Valgrind:** `289 allocs, 289 frees, 1,675,819 B`, **`0 bytes in 0 blocks`**, **`0 errors`** (`11/11`); **17/17 ASan/UBSan** cases clean |
 
 ![MiniServe Empirical Benchmarks: HTTP/1.1 Concurrency Throughput and RUDP Hybrid ARQ+XOR-FEC Recovery](figures/fig23.png)
 

@@ -78,3 +78,37 @@ Tested programmatically by `tests/test_suite.py` (`run_core_server_tests`):
   3. Cache speedup (~20×–24× vs. `--no-cache`) is measured specifically on WSL2 cross-OS 9P (`/mnt/e`), where uncached filesystem syscalls cross the VM boundary; native Linux tmpfs/ext4 page cache gaps are smaller.
   4. Loopback `ThreadPoolExecutor` in Python hits Python client/GIL overhead near ~2,900 req/s, limiting observed scaling of multi-process `SO_REUSEPORT` workers (`-w 2/4`).
   5. IPv4 UDP listener (`AF_INET`) in `rudp.c`; HTTP/1.1 server uses plain TCP (TLS termination out of scope).
+
+---
+
+## 5. Phase 2 Review-3 Audit, Analyzer Integration & Corrected `tc netem` Verification (Dec 30, 2026)
+
+### Remediated Defects in Phase 2
+1. **Karn's Algorithm RTT Poisoning (`src/rudp.c`):** On links where `RTT > RUDP_INIT_RTO_US` (e.g., `delay_20ms` where `RTT = 40 ms > 25 ms`), overwriting `slots[i].last_send_us` on timeout retransmission caused incoming `tx_attempt == 0` ACKs to measure `40 - 25 = 15 ms`, poisoning `srtt_ms` to `~16.7 ms` and triggering `60/60` spurious retransmissions. Adding `first_send_us` to `tx_slot_t` restored accurate `40.7 ms` SRTT and cut `delay_20ms` `sr-arq`/`hybrid-fec` retransmissions from `60` to `8`.
+2. **Zero-Loss `tc netem` Burst Profile (`scripts/netem_bench.sh`):** `gemodel 15% 50% 0% 0%` configured `1-h = 0%` (zero loss in Bad state). Correcting to `gemodel 10% 50% 90% 0%` produced genuine 15% steady-state Markov burst loss (mean burst length `2.0` packets).
+3. **Live Event Instrumentation (`GET /api/events`):** Added a `MAP_SHARED`-safe 64-slot CWE-117-sanitized event ring buffer (`ms_trace_event_t`) in `include/miniserve.h`, `src/http.c`, `src/server_epoll.c`, and `src/rudp.c` (disabled with `403` under `--strict-security`).
+
+### Corrected `tc netem` Transport Results (`benchmarks/netem.1vVQjj/`, 3 Trials × 60 Packets)
+
+| Profile | Mode | Delivered | Mean Time (ms) | Mean Retrans | Mean 0-RTT FEC | Mean SRTT (ms) | Mean Kbps |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `delay_20ms` | `stopwait` | 100.0% | 2,443.5 | 1.0 | 0.0 | 40.81 | 7.04 |
+| `delay_20ms` | `sr-arq` | 100.0% | 326.8 | 8.0 | 0.0 | 40.77 | 49.72 |
+| `delay_20ms` | `hybrid-fec` | 100.0% | 325.8 | 8.0 | 0.0 | 40.85 | 55.76 |
+| `jitter_20ms_5ms` | `stopwait` | 100.0% | 2,441.7 | 1.0 | 0.0 | 39.58 | 7.05 |
+| `jitter_20ms_5ms` | `sr-arq` | 100.0% | 354.2 | 8.3 | 0.0 | 42.41 | 45.93 |
+| `jitter_20ms_5ms` | `hybrid-fec` | 100.0% | 342.3 | 7.7 | 7.7 | 39.92 | 53.17 |
+| `reorder_25pct` | `stopwait` | 100.0% | 1,169.3 | 0.0 | 0.0 | 19.83 | 14.74 |
+| `reorder_25pct` | `sr-arq` | 100.0% | 165.7 | 0.0 | 0.0 | 20.19 | 98.03 |
+| `reorder_25pct` | `hybrid-fec` | 100.0% | 165.2 | 0.0 | 1.0 | 19.86 | 109.97 |
+| `burst_loss_15pct` | `stopwait` | 100.0% | 722.3 | 18.3 | 0.0 | 0.22 | 41.09 |
+| `burst_loss_15pct` | `sr-arq` | 100.0% | 269.3 | 24.3 | 0.0 | 0.11 | 74.64 |
+| `burst_loss_15pct` | `hybrid-fec` | 100.0% | 1,636.9 | 27.0 | 3.7 | 0.13 | 60.67 |
+
+*Note on `burst_loss_15pct`:* One `hybrid-fec` trial encountered consecutive burst drops on a retransmitted packet triggering exponential RTO backoff (`4,488.6 ms` tail), illustrating why 1-in-4 single-parity XOR-FEC recovers isolated drops in 0 RTT (`3.7` mean repairs) while multi-packet bursts fall back to ARQ.
+
+### Final Verification Summary (Dec 30, 2026)
+- **10 Production Protocol/Transport Upgrades Verified:** Dual-stack `AF_INET6` IPv6/IPv4 listeners, HTTP Byte-Range `206`/`416` (`sendfile(fd, &offset)` & RAM cache), `If-Modified-Since` `304`, CORS `OPTIONS` `204`, RFC 7807 `application/problem+json` API errors + `X-Request-ID`, `X-RateLimit-*`/`Retry-After` `429` headers, opt-in `--autoindex`, raw RFC 1035 binary UDP wire DNS (`--dns-udp` & `?resolver=`), RUDP 3-DupACK Fast Retransmit (`RFC 5681`), and live socket packet trace (`GET /api/rudp/trace`).
+- `make release && make test`, `make asan && make test`, `make ubsan && make test`: **18/18** `test_suite.py` groups + `review3.py` + **4/4** `analyzer_integration.py` passed (`0` errors).
+- `make release && make valgrind`: **11/11** groups passed, `299 allocs, 299 frees, 1,589,332 bytes`, **`0` leaks, `0` errors**.
+- **Real-Browser Playwright QA:** Verified `/`, `/status`, `/MiniServe_Analyzer.html` (4 tabs, 6 topology nodes, packet inspector, XOR worksheet, live `/api/events`, live `/api/rudp/trace`, dual charts, Viva Demo Mode, `Range 206`, `OPTIONS 204`, **9/9** smoke checks, diagnostic bundle + JSON exports) against live `./bin/miniserve` (`0` console/page errors).

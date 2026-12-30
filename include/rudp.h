@@ -44,6 +44,7 @@ typedef struct {
     int delivered;
     int simulated_drops;
     int retransmissions;
+    int fast_retransmits;
     int dup_acks;
     int fec_packets_sent;
     int fec_recoveries;

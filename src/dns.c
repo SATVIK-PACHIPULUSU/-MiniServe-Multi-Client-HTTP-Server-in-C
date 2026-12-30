@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netdb.h>
+#include <poll.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,6 +43,9 @@ static struct {
     pthread_t workers[DNS_NUM_WORKERS];
     pthread_mutex_t mtx;
     pthread_cond_t cv;
+    /* Includes queued and running requests, guarded by mtx. */
+    dns_job_t pending[DNS_JOB_CAP];
+    int pending_count;
     dns_job_t jobs[DNS_JOB_CAP];
     int job_head, job_tail, job_count;
     dns_async_done_t done[DNS_JOB_CAP];
@@ -368,7 +372,15 @@ static void *dns_async_worker(void *arg) {
 
         pthread_mutex_lock(&g_async.mtx);
         g_async.active_workers--;
-        if (g_async.done_count < DNS_JOB_CAP) {
+        for (int i = 0; i < g_async.pending_count;) {
+            dns_job_t *p = &g_async.pending[i];
+            if (p->simulate_outage != job.simulate_outage || strcmp(p->host, job.host)) {
+                ++i;
+                continue;
+            }
+            done.client_fd = p->client_fd;
+            done.conn_id = p->conn_id;
+            *p = g_async.pending[--g_async.pending_count];
             g_async.done[g_async.done_tail] = done;
             g_async.done_tail = (g_async.done_tail + 1) % DNS_JOB_CAP;
             g_async.done_count++;
@@ -438,7 +450,7 @@ int dns_async_get_fd(void) {
 int dns_async_submit(int client_fd, uint64_t conn_id, const char *hostname, bool simulate_outage) {
     if (!g_async.initialized || !hostname) return -1;
     pthread_mutex_lock(&g_async.mtx);
-    int total_reserved = g_async.job_count + g_async.active_workers + g_async.done_count;
+    int total_reserved = g_async.pending_count + g_async.done_count;
     if (g_async.stop || total_reserved >= DNS_JOB_CAP) {
         pthread_mutex_unlock(&g_async.mtx);
         return -1;
@@ -448,6 +460,19 @@ int dns_async_submit(int client_fd, uint64_t conn_id, const char *hostname, bool
     j->conn_id = conn_id;
     snprintf(j->host, sizeof(j->host), "%s", hostname);
     j->simulate_outage = simulate_outage;
+    bool joined = false;
+    for (int i = 0; i < g_async.pending_count; i++) {
+        dns_job_t *p = &g_async.pending[i];
+        if (p->simulate_outage == simulate_outage && !strcmp(p->host, j->host)) {
+            joined = true;
+            break;
+        }
+    }
+    g_async.pending[g_async.pending_count++] = *j;
+    if (joined) {
+        pthread_mutex_unlock(&g_async.mtx);
+        return 0;
+    }
     g_async.job_tail = (g_async.job_tail + 1) % DNS_JOB_CAP;
     g_async.job_count++;
     pthread_cond_signal(&g_async.cv);
@@ -476,4 +501,183 @@ int dns_async_pop_done(dns_async_done_t *out) {
     }
     pthread_mutex_unlock(&g_async.mtx);
     return 1;
+}
+
+static int skip_dns_name(const uint8_t *buf, size_t len, size_t *off) {
+    size_t pos = *off;
+    int jumps = 0;
+    while (pos < len) {
+        uint8_t c = buf[pos];
+        if (c == 0) {
+            *off = pos + 1;
+            return 0;
+        }
+        if ((c & 0xC0U) == 0xC0U) {
+            if (pos + 1 >= len) return -1;
+            *off = pos + 2;
+            return 0;
+        }
+        if (c > 63 || pos + 1 + c >= len || ++jumps > 64) return -1;
+        pos += 1U + c;
+    }
+    return -1;
+}
+
+static int build_dns_wire_query(const char *hostname, uint16_t txid, uint16_t qtype,
+                                uint8_t *pkt, size_t pkt_cap) {
+    if (!hostname || pkt_cap < 64) return -1;
+    memset(pkt, 0, 12);
+    pkt[0] = (uint8_t)(txid >> 8);
+    pkt[1] = (uint8_t)(txid & 0xFFU);
+    pkt[2] = 0x01; /* RD = 1 */
+    pkt[5] = 0x01; /* QDCOUNT = 1 */
+
+    size_t pos = 12;
+    const char *p = hostname;
+    while (*p) {
+        const char *dot = strchr(p, '.');
+        size_t lbl = dot ? (size_t)(dot - p) : strlen(p);
+        if (lbl == 0) {
+            if (dot) { p = dot + 1; continue; }
+            break;
+        }
+        if (lbl > 63 || pos + 1 + lbl + 5 >= pkt_cap) return -1;
+        pkt[pos++] = (uint8_t)lbl;
+        memcpy(pkt + pos, p, lbl);
+        pos += lbl;
+        if (!dot) break;
+        p = dot + 1;
+    }
+    if (pos + 5 >= pkt_cap) return -1;
+    pkt[pos++] = 0x00;
+    pkt[pos++] = (uint8_t)(qtype >> 8);
+    pkt[pos++] = (uint8_t)(qtype & 0xFFU);
+    pkt[pos++] = 0x00;
+    pkt[pos++] = 0x01; /* IN */
+    return (int)pos;
+}
+
+int dns_resolve_wire_udp(const char *resolver_spec, const char *hostname, dns_result_t *out,
+                         server_metrics_t *metrics, char *err_buf, size_t err_sz) {
+    if (!out) return -1;
+    memset(out, 0, sizeof(*out));
+    if (err_buf && err_sz > 0) err_buf[0] = '\0';
+    if (!resolver_spec || !valid_hostname(hostname)) {
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "invalid resolver or hostname");
+        return -1;
+    }
+
+    char ip_buf[64] = {0};
+    char port_buf[16] = "53";
+    const char *colon = strrchr(resolver_spec, ':');
+    const char *rbracket = strchr(resolver_spec, ']');
+    if (resolver_spec[0] == '[' && rbracket) {
+        size_t ilen = (size_t)(rbracket - (resolver_spec + 1));
+        if (ilen >= sizeof(ip_buf)) ilen = sizeof(ip_buf) - 1;
+        memcpy(ip_buf, resolver_spec + 1, ilen);
+        if (rbracket[1] == ':' && rbracket[2] != '\0') snprintf(port_buf, sizeof(port_buf), "%s", rbracket + 2);
+    } else if (colon && strchr(resolver_spec, ':') == colon) {
+        size_t ilen = (size_t)(colon - resolver_spec);
+        if (ilen >= sizeof(ip_buf)) ilen = sizeof(ip_buf) - 1;
+        memcpy(ip_buf, resolver_spec, ilen);
+        if (colon[1] != '\0') snprintf(port_buf, sizeof(port_buf), "%s", colon + 1);
+    } else {
+        snprintf(ip_buf, sizeof(ip_buf), "%s", resolver_spec);
+    }
+
+    struct addrinfo hints, *srv = NULL;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(ip_buf, port_buf, &hints, &srv) != 0 || !srv) {
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "invalid resolver address");
+        return -1;
+    }
+
+    if (metrics) atomic_fetch_add(&metrics->dns_queries, 1);
+    uint64_t t0_us = ms_now_us();
+
+    int fd = socket(srv->ai_family, SOCK_DGRAM, 0);
+    if (fd < 0) {
+        freeaddrinfo(srv);
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "UDP socket failed");
+        return -1;
+    }
+
+    uint8_t query[512];
+    uint16_t txid = (uint16_t)((t0_us ^ (uint64_t)getpid()) & 0xFFFFU);
+    int qlen = build_dns_wire_query(hostname, txid, 1 /* A */, query, sizeof(query));
+    if (qlen < 0 || sendto(fd, query, (size_t)qlen, 0, srv->ai_addr, srv->ai_addrlen) < 0) {
+        close(fd);
+        freeaddrinfo(srv);
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "UDP DNS send failed");
+        return -1;
+    }
+    freeaddrinfo(srv);
+
+    struct pollfd pfd = { .fd = fd, .events = POLLIN, .revents = 0 };
+    int pr = poll(&pfd, 1, 2000);
+    uint8_t resp[1500];
+    ssize_t rlen = (pr > 0) ? recvfrom(fd, resp, sizeof(resp), 0, NULL, NULL) : -1;
+    close(fd);
+
+    uint64_t dt_us = ms_now_us() - t0_us;
+    if (metrics) atomic_fetch_add(&metrics->dns_total_latency_us, dt_us);
+    if (rlen < 12) {
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, pr == 0 ? "RFC 1035 wire query timed out" : "short DNS wire response");
+        return -1;
+    }
+
+    uint16_t rxid = (uint16_t)((resp[0] << 8) | resp[1]);
+    uint16_t flags = (uint16_t)((resp[2] << 8) | resp[3]);
+    uint16_t qdcount = (uint16_t)((resp[4] << 8) | resp[5]);
+    uint16_t ancount = (uint16_t)((resp[6] << 8) | resp[7]);
+    int rcode = flags & 0x0FU;
+    if (rxid != txid || (flags & 0x8000U) == 0 || rcode != 0) {
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "DNS wire error rcode=%d", rcode);
+        return -1;
+    }
+
+    size_t off = 12;
+    for (uint16_t q = 0; q < qdcount; q++) {
+        if (skip_dns_name(resp, (size_t)rlen, &off) != 0 || off + 4 > (size_t)rlen) {
+            if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+            if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "malformed DNS question");
+            return -1;
+        }
+        off += 4;
+    }
+
+    snprintf(out->host, sizeof(out->host), "%s", hostname);
+    out->ip_count = 0;
+    for (uint16_t a = 0; a < ancount && out->ip_count < DNS_MAX_IPS; a++) {
+        if (skip_dns_name(resp, (size_t)rlen, &off) != 0 || off + 10 > (size_t)rlen) break;
+        uint16_t rtype = (uint16_t)((resp[off] << 8) | resp[off + 1]);
+        uint16_t rclass = (uint16_t)((resp[off + 2] << 8) | resp[off + 3]);
+        uint16_t rdlen = (uint16_t)((resp[off + 8] << 8) | resp[off + 9]);
+        off += 10;
+        if (off + rdlen > (size_t)rlen) break;
+        if (rclass == 1 && rtype == 1 && rdlen == 4) {
+            inet_ntop(AF_INET, resp + off, out->ips[out->ip_count], DNS_ADDR_LEN);
+            out->ip_count++;
+        } else if (rclass == 1 && rtype == 28 && rdlen == 16) {
+            inet_ntop(AF_INET6, resp + off, out->ips[out->ip_count], DNS_ADDR_LEN);
+            out->ip_count++;
+        }
+        off += rdlen;
+    }
+
+    if (out->ip_count == 0) {
+        if (metrics) atomic_fetch_add(&metrics->dns_errors, 1);
+        if (err_buf && err_sz > 0) snprintf(err_buf, err_sz, "no A/AAAA records in wire response");
+        return -1;
+    }
+    out->lookup_ms = (double)dt_us / 1000.0;
+    return 0;
 }

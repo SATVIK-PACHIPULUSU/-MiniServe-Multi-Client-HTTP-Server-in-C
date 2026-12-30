@@ -2,6 +2,7 @@
 #define MINISERVE_HTTP_H
 
 #include "miniserve.h"
+#include <sys/types.h>
 
 #define HTTP_REQ_BUF_SIZE 8192
 #define HTTP_HDR_BUF_SIZE 2048
@@ -15,6 +16,14 @@ typedef enum {
 
 typedef struct {
     int fd;
+    int stream_fd;
+    off_t stream_offset;
+    struct peer_budget {
+        unsigned char key[16];
+        int active;
+        uint64_t updated;
+        double tokens;
+    } *peer;
     uint64_t conn_id;      /* Monotonic ID to guard async DNS completions against FD reuse */
     conn_state_t state;
     char req_buf[HTTP_REQ_BUF_SIZE];
@@ -36,6 +45,18 @@ typedef struct {
     uint64_t req_first_byte_ms;
     uint64_t dns_wait_start_ms;
     uint64_t req_start_us;
+
+    /* Pending instrumented trace metadata for this response */
+    bool     trace_pending;
+    uint8_t  trace_kind;
+    uint8_t  trace_cache_hit;
+    uint16_t trace_status;
+    uint64_t req_id;
+    int      rate_limit;
+    int      rate_remaining;
+    char     trace_method[8];
+    char     trace_target[64];
+    char     trace_detail[64];
 } http_conn_t;
 
 void http_cache_init(void);

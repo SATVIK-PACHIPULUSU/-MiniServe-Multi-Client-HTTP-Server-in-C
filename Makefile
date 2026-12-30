@@ -37,6 +37,8 @@ clean:
 
 test: $(BIN)
 	python3 tests/test_suite.py
+	python3 tests/review3.py
+	python3 tests/analyzer_integration.py
 
 valgrind: $(BIN)
 	python3 tests/test_suite.py --valgrind
